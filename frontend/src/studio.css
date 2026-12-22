@@ -1,0 +1,237 @@
+.setup-grid {
+  display: grid;
+  grid-template-columns: 1.55fr 1fr;
+  align-items: start;
+  gap: var(--gap);
+}
+.setup-grid aside {
+  position: sticky;
+  top: 22px;
+}
+.setup-grid aside .signal {
+  background: #121212;
+  mask-image: none;
+  border-radius: 16px;
+}
+.setup-grid input[type='range'] {
+  min-height: 44px;
+  width: 100%;
+}
+.choice {
+  padding: 8px 13px;
+  font-size: 13px;
+}
+.choice:hover,
+.segments button:hover {
+  color: var(--ink);
+  background: var(--hover);
+}
+.choice[aria-pressed='true'],
+.segments button[aria-pressed='true'] {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--tint);
+}
+legend {
+  font-weight: 520;
+  font-size: 14px;
+  margin-bottom: 9px;
+}
+.segments {
+  display: flex;
+  background: var(--bg);
+  padding: 4px;
+  border-radius: 12px;
+}
+.segments button {
+  flex: 1;
+  border-radius: 9px;
+  padding: 10px 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 1px solid transparent;
+  font-size: 14px;
+}
+.workspace header {
+  padding: 18px 0;
+  border-bottom: 1px solid var(--line);
+}
+.elapsed {
+  font: 14px var(--mono);
+  gap: 8px;
+}
+.studio {
+  max-width: 900px;
+  margin-block: 32px;
+  gap: 20px;
+}
+.studio .meter {
+  height: 4px;
+}
+.prompt {
+  animation: arrive 0.22s;
+  padding-block: 22px;
+  gap: 18px;
+}
+.prompt .mark {
+  margin: 0;
+  width: 24px;
+}
+.prompt h1 {
+  font-size: clamp(21px, 2.2vw, 30px);
+  font-weight: 490;
+  line-height: 1.38;
+  text-wrap: pretty;
+  white-space: pre-wrap;
+}
+.voice-stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #0c0c0f;
+  color: #ffbd5c;
+  font: 12px var(--mono);
+}
+.voice-stage .signal {
+  height: 96px;
+}
+.voice-stage span {
+  padding-bottom: 14px;
+}
+.answer {
+  padding-block: 22px;
+  gap: 14px;
+}
+.answer label {
+  font-size: 16px;
+  font-weight: 570;
+}
+.answer textarea {
+  line-height: 1.65;
+  resize: vertical;
+  min-height: 130px;
+  max-height: 70vh;
+}
+.studio article {
+  border-block-start: 1px solid var(--line);
+  padding-block-start: 15px;
+}
+@media (max-width: 820px) {
+  .setup-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .setup-grid aside {
+    position: static;
+  }
+  .setup-grid aside .signal {
+    display: none;
+  }
+}
+@media (max-width: 620px) {
+  .workspace header .brand {
+    font-size: 0;
+  }
+  .workspace header .brand .mark {
+    margin: 0;
+  }
+  .workspace header .row {
+    gap: 5px;
+  }
+  .workspace header .btn {
+    padding-inline: 9px;
+    font-size: 13px;
+  }
+  .elapsed svg {
+    display: none;
+  }
+  .studio .row {
+    gap: 7px;
+  }
+  .studio .btn {
+    font-size: 13px;
+    padding-inline: 10px;
+  }
+  .answer .btn {
+    width: 100%;
+  }
+}
+
+.studio .prompt {
+  background: linear-gradient(112deg, var(--tint), transparent 38%), var(--surface);
+}
+.studio .answer:focus-within {
+  border-color: var(--stroke);
+}
+.workspace .prompt .pill,
+.studio .split > span {
+  overflow-wrap: anywhere;
+}
+.workspace .btn {
+  flex-shrink: 0;
+}
+@media (min-width: 800px) and (max-height: 850px) {
+  .workspace header {
+    padding: 10px 0;
+  }
+  .studio {
+    margin-block: 18px;
+    gap: 14px;
+  }
+  .prompt,
+  .answer {
+    gap: 12px;
+    padding: 16px 24px;
+  }
+  .prompt h1 {
+    font-size: 24px;
+  }
+  .voice-stage .signal {
+    height: 64px;
+  }
+  .voice-stage span {
+    padding-bottom: 6px;
+  }
+  .answer textarea {
+    height: 132px;
+  }
+}
+@media (max-width: 580px) {
+  .studio {
+    margin-block: 18px;
+    gap: 14px;
+  }
+  .voice-stage .signal {
+    height: 70px;
+  }
+  .studio .btn {
+    min-height: 44px;
+  }
+  .studio .prompt .btn {
+    flex: 1 1 auto;
+  }
+  .answer textarea {
+    height: 145px;
+  }
+  .answer .split .muted {
+    font-size: 12px;
+  }
+}
+@media (max-width: 350px) {
+  .workspace header .row {
+    gap: 3px;
+  }
+  .workspace header .btn {
+    padding-inline: 6px;
+    font-size: 12px;
+  }
+  .workspace header .btn.icon {
+    width: 34px;
+  }
+  .workspace header .elapsed {
+    font-size: 12px;
+  }
+}

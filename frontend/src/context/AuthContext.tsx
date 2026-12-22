@@ -1,71 +1,72 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import type { User, AuthContextType } from '../types/auth';
+import React, { useState, useEffect, useCallback } from 'react'
+import type { User } from '../types/auth'
 
-const AuthContext = createContext<AuthContextType | undefined>(undefined);
+import { AuthContext } from './useAuth'
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL?.replace(/\/$/, '') || '';
+const API_BASE = import.meta.env.VITE_API_BASE_URL?.replace(/\/$/, '') || ''
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [user, setUser] = useState<User | null>(null);
-  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [user, setUser] = useState<User | null>(null)
+  const [isLoading, setIsLoading] = useState<boolean>(true)
 
   // In-memory token storage (also saved to sessionStorage for cross-tab persistence fallback)
   const [authToken, setAuthToken] = useState<string | null>(() => {
     try {
-      return sessionStorage.getItem('mockinterview_auth_token');
+      return sessionStorage.getItem('mockinterview_auth_token')
     } catch {
-      return null;
+      return null
     }
-  });
+  })
 
   const saveToken = (token: string | null) => {
-    setAuthToken(token);
+    setAuthToken(token)
     try {
       if (token) {
-        sessionStorage.setItem('mockinterview_auth_token', token);
+        sessionStorage.setItem('mockinterview_auth_token', token)
       } else {
-        sessionStorage.removeItem('mockinterview_auth_token');
+        sessionStorage.removeItem('mockinterview_auth_token')
       }
     } catch {
       // ignore storage access issues
     }
-  };
+  }
 
   const refreshUser = useCallback(async () => {
     try {
       const headers: Record<string, string> = {
         'Content-Type': 'application/json',
-      };
+      }
       if (authToken) {
-        headers['Authorization'] = `Bearer ${authToken}`;
+        headers['Authorization'] = `Bearer ${authToken}`
       }
 
       const res = await fetch(`${API_BASE}/api/v1/auth/me`, {
         method: 'GET',
         headers,
         credentials: 'include', // Include HttpOnly cookies
-      });
+      })
 
       if (res.ok) {
-        const userData: User = await res.json();
-        setUser(userData);
+        const userData: User = await res.json()
+        setUser(userData)
       } else {
-        setUser(null);
+        setUser(null)
         if (res.status === 401) {
-          saveToken(null);
+          saveToken(null)
         }
       }
     } catch (err) {
-      console.warn('Authentication check failed:', err);
-      setUser(null);
+      console.warn('Authentication check failed:', err)
+      setUser(null)
     } finally {
-      setIsLoading(false);
+      setIsLoading(false)
     }
-  }, [authToken]);
+  }, [authToken])
 
   useEffect(() => {
-    refreshUser();
-  }, [refreshUser]);
+    const timer = window.setTimeout(refreshUser, 0)
+    return () => window.clearTimeout(timer)
+  }, [refreshUser])
 
   const login = async (email: string, password: string): Promise<{ success: boolean; error?: string }> => {
     try {
@@ -76,36 +77,36 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         },
         credentials: 'include',
         body: JSON.stringify({ email, password }),
-      });
+      })
 
-      const data = await res.json();
+      const data = await res.json()
 
       if (!res.ok) {
         return {
           success: false,
-          error: data.detail || 'Invalid email or password. Please try again.',
-        };
+          error: typeof data.detail === 'string' ? data.detail : 'Check your email address and password.',
+        }
       }
 
-      setUser(data.user);
-      const token = data.session_token || data.access_token;
+      setUser(data.user)
+      const token = data.session_token || data.access_token
       if (token) {
-        saveToken(token);
+        saveToken(token)
       }
-      return { success: true };
-    } catch (err) {
+      return { success: true }
+    } catch {
       return {
         success: false,
-        error: err instanceof Error ? err.message : 'Unable to connect to authentication server.',
-      };
+        error: 'Unable to reach the account service. Try again shortly.',
+      }
     }
-  };
+  }
 
   const signup = async (
     fullName: string,
     email: string,
     password: string,
-    confirmPassword: string
+    confirmPassword: string,
   ): Promise<{ success: boolean; error?: string }> => {
     try {
       const res = await fetch(`${API_BASE}/api/v1/auth/signup`, {
@@ -120,71 +121,71 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           password,
           confirm_password: confirmPassword,
         }),
-      });
+      })
 
-      const data = await res.json();
+      const data = await res.json()
 
       if (!res.ok) {
-        let msg = 'Account registration failed. Please review your input.';
+        let msg = 'Account registration failed. Please review your input.'
         if (typeof data.detail === 'string') {
-          msg = data.detail;
+          msg = data.detail
         } else if (Array.isArray(data.detail) && data.detail.length > 0) {
-          msg = data.detail[0].msg || msg;
+          msg = data.detail[0].msg || msg
         }
         return {
           success: false,
           error: msg,
-        };
+        }
       }
 
-      setUser(data.user);
-      const token = data.session_token || data.access_token;
+      setUser(data.user)
+      const token = data.session_token || data.access_token
       if (token) {
-        saveToken(token);
+        saveToken(token)
       }
-      return { success: true };
-    } catch (err) {
+      return { success: true }
+    } catch {
       return {
         success: false,
-        error: err instanceof Error ? err.message : 'Unable to connect to registration server.',
-      };
+        error: 'Unable to reach the account service. Try again shortly.',
+      }
     }
-  };
+  }
 
   const logout = async (): Promise<void> => {
     try {
       const headers: Record<string, string> = {
         'Content-Type': 'application/json',
-      };
+      }
       if (authToken) {
-        headers['Authorization'] = `Bearer ${authToken}`;
+        headers['Authorization'] = `Bearer ${authToken}`
       }
 
       await fetch(`${API_BASE}/api/v1/auth/logout`, {
         method: 'POST',
         headers,
         credentials: 'include',
-      });
+      })
     } catch (err) {
-      console.warn('Logout API notification failed:', err);
+      console.warn('Logout API notification failed:', err)
     } finally {
-      setUser(null);
-      saveToken(null);
+      setUser(null)
+      saveToken(null)
     }
-  };
+  }
 
   const updateProfile = async (data: {
-    full_name?: string;
-    target_role?: string;
-    experience_level?: string;
-    preferences?: import('../types/auth').UserPreferences;
+    full_name?: string
+    target_role?: string
+    experience_level?: string
+    preferences?: import('../types/auth').UserPreferences
   }): Promise<{ success: boolean; error?: string }> => {
     try {
       const headers: Record<string, string> = {
         'Content-Type': 'application/json',
-      };
+      }
       if (authToken) {
-        headers['Authorization'] = `Bearer ${authToken}`;
+        headers['Authorization'] = `Bearer ${authToken}`
       }
 
       const res = await fetch(`${API_BASE}/api/v1/auth/me`, {
@@ -192,45 +193,45 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         headers,
         credentials: 'include',
         body: JSON.stringify(data),
-      });
+      })
 
-      const resData = await res.json();
+      const resData = await res.json()
       if (!res.ok) {
-        let msg = 'Failed to update profile.';
+        let msg = 'Failed to update profile.'
         if (typeof resData.detail === 'string') {
-          msg = resData.detail;
+          msg = resData.detail
         } else if (Array.isArray(resData.detail) && resData.detail.length > 0) {
-          msg = resData.detail[0].msg || msg;
+          msg = resData.detail[0].msg || msg
         }
-        return { success: false, error: msg };
+        return { success: false, error: msg }
       }
 
-      setUser(resData);
+      setUser(resData)
       if (resData.preferences) {
         try {
-          localStorage.setItem('mockinterview_preferences', JSON.stringify(resData.preferences));
+          localStorage.setItem('mockinterview_preferences', JSON.stringify(resData.preferences))
         } catch {}
       }
-      return { success: true };
-    } catch (err) {
+      return { success: true }
+    } catch {
       return {
         success: false,
-        error: err instanceof Error ? err.message : 'Unable to connect to profile server.',
-      };
+        error: 'Unable to reach the account service. Try again shortly.',
+      }
     }
-  };
+  }
 
   const changePassword = async (data: {
-    current_password: string;
-    new_password: string;
-    confirm_password: string;
+    current_password: string
+    new_password: string
+    confirm_password: string
   }): Promise<{ success: boolean; error?: string }> => {
     try {
       const headers: Record<string, string> = {
         'Content-Type': 'application/json',
-      };
+      }
       if (authToken) {
-        headers['Authorization'] = `Bearer ${authToken}`;
+        headers['Authorization'] = `Bearer ${authToken}`
       }
 
       const res = await fetch(`${API_BASE}/api/v1/auth/change-password`, {
@@ -238,27 +239,27 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         headers,
         credentials: 'include',
         body: JSON.stringify(data),
-      });
+      })
 
-      const resData = await res.json();
+      const resData = await res.json()
       if (!res.ok) {
-        let msg = 'Failed to change password.';
+        let msg = 'Failed to change password.'
         if (typeof resData.detail === 'string') {
-          msg = resData.detail;
+          msg = resData.detail
         } else if (Array.isArray(resData.detail) && resData.detail.length > 0) {
-          msg = resData.detail[0].msg || msg;
+          msg = resData.detail[0].msg || msg
         }
-        return { success: false, error: msg };
+        return { success: false, error: msg }
       }
 
-      return { success: true };
-    } catch (err) {
+      return { success: true }
+    } catch {
       return {
         success: false,
-        error: err instanceof Error ? err.message : 'Unable to connect to server.',
-      };
+        error: 'Unable to reach the account service. Try again shortly.',
+      }
     }
-  };
+  }
 
   return (
     <AuthContext.Provider
@@ -276,13 +277,5 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     >
       {children}
     </AuthContext.Provider>
-  );
-};
-
-export const useAuth = (): AuthContextType => {
-  const context = useContext(AuthContext);
-  if (!context) {
-    throw new Error('useAuth must be used within an AuthProvider');
-  }
-  return context;
-};
+  )
+}

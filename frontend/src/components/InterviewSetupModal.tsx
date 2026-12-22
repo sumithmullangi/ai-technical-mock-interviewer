@@ -1,535 +1,72 @@
-import React, { useState } from 'react';
-import {
-  X,
-  Sliders,
-  Info,
-  ShieldCheck,
-  Lock,
-  Play,
-  CheckCircle2,
-  AlertCircle,
-  Loader2,
-  Sparkles,
-  RotateCcw,
-} from 'lucide-react';
-import type {
-  InterviewConfig,
-  SubmissionState,
-  StartedSessionData,
-  LaunchSessionState,
-} from '../types';
-import { apiFetch } from '../utils/api';
+import { useState } from 'react'
+import { ArrowRight, Check } from 'lucide-react'
+import type { ConfiguredSession, InterviewConfig, StartedSessionData } from '../types'
+import { configure, problem, startSession } from '../utils/interviews'
+import { Button, Modal, Notice } from './UI'
 
-interface InterviewSetupModalProps {
-  isOpen: boolean;
-  onClose: () => void;
-  onConfigSaved?: (sessionData: SubmissionState['sessionData']) => void;
-  onSessionStarted?: (startedSession: StartedSessionData) => void;
-}
-
-export const InterviewSetupModal: React.FC<InterviewSetupModalProps> = ({
-  isOpen,
+export function InterviewSetupModal({
+  config,
+  registered,
   onClose,
-  onConfigSaved,
-  onSessionStarted,
-}) => {
-  const [config, setConfig] = useState<InterviewConfig>({
-    role: 'Backend Engineer (Distributed Systems)',
-    difficulty: 'Senior',
-    primaryLanguage: 'Python',
-    questionCount: 5,
-  });
-
-  const [validationError, setValidationError] = useState<string | null>(null);
-  const [submission, setSubmission] = useState<SubmissionState>({ status: 'idle' });
-  const [launchState, setLaunchState] = useState<LaunchSessionState>({ status: 'idle' });
-
-  if (!isOpen) return null;
-
-  const validateConfig = (): boolean => {
-    if (!config.role.trim() || config.role.trim().length < 2) {
-      setValidationError('Please select or specify a valid engineering role (minimum 2 characters).');
-      return false;
-    }
-    if (!['Junior', 'Mid', 'Senior', 'Staff'].includes(config.difficulty)) {
-      setValidationError('Invalid seniority level selected.');
-      return false;
-    }
-    if (!['Python', 'Java', 'SQL'].includes(config.primaryLanguage)) {
-      setValidationError('Invalid coding language selected.');
-      return false;
-    }
-    if (config.questionCount < 3 || config.questionCount > 10) {
-      setValidationError('Question count must be between 3 and 10.');
-      return false;
-    }
-    setValidationError(null);
-    return true;
-  };
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!validateConfig()) return;
-
-    setSubmission({ status: 'submitting' });
-
+  onSaved,
+  onStart,
+}: {
+  config: InterviewConfig
+  registered?: ConfiguredSession
+  onClose: () => void
+  onSaved: (data: ConfiguredSession) => void
+  onStart: (data: StartedSessionData) => void
+}) {
+  const [stage, setStage] = useState('')
+  const [error, setError] = useState('')
+  async function launch(saveOnly = false) {
+    if (stage) return
+    setError('')
     try {
-      const payload = {
-        role: config.role.trim(),
-        difficulty: config.difficulty,
-        primaryLanguage: config.primaryLanguage,
-        questionCount: config.questionCount,
-      };
-
-      const apiBase = import.meta.env.VITE_API_BASE_URL?.replace(/\/$/, '') || '';
-      const endpoint = `${apiBase}/api/v1/interviews/config`;
-
-      const response = await apiFetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
-
-      if (response.ok) {
-        const data = await response.json();
-        const sessionData = {
-          status: data.status || 'configured',
-          sessionId: data.session_id || data.sessionId,
-          config: data.config,
-          message: data.message || 'Interview configuration validated successfully.',
-          createdAt: data.created_at || data.createdAt,
-        };
-
-        setSubmission({
-          status: 'success',
-          sessionData,
-        });
-
-        if (onConfigSaved) {
-          onConfigSaved(sessionData);
-        }
-      } else {
-        const errorData = await response.json().catch(() => null);
-        let detailMsg = `HTTP error ${response.status}: Failed to save configuration.`;
-        if (errorData?.detail) {
-          if (typeof errorData.detail === 'string') {
-            detailMsg = errorData.detail;
-          } else if (Array.isArray(errorData.detail)) {
-            detailMsg = errorData.detail
-              .map((d: { msg?: string }) => d.msg || JSON.stringify(d))
-              .join(', ');
-          } else {
-            detailMsg = JSON.stringify(errorData.detail);
-          }
-        }
-        setSubmission({
-          status: 'error',
-          errorMessage: detailMsg,
-        });
+      setStage('Saving setup…')
+      const saved = registered ?? (await configure(config))
+      onSaved(saved)
+      if (!saveOnly) {
+        setStage('Preparing your first question…')
+        onStart(await startSession(saved, config.mode))
       }
-    } catch (err: unknown) {
-      setSubmission({
-        status: 'error',
-        errorMessage:
-          err instanceof TypeError && err.message === 'Failed to fetch'
-            ? 'Unable to connect to the backend server. Please verify that the FastAPI backend is running.'
-            : err instanceof Error
-            ? err.message
-            : 'Connection to backend failed.',
-      });
+    } catch (e) {
+      setError(problem(e))
+    } finally {
+      setStage('')
     }
-  };
-
-  const handleReset = () => {
-    setSubmission({ status: 'idle' });
-    setLaunchState({ status: 'idle' });
-    setValidationError(null);
-  };
-
-  const handleLaunchSession = async () => {
-    const sessionId = submission.sessionData?.sessionId;
-    if (!sessionId) {
-      setLaunchState({
-        status: 'error',
-        errorMessage: 'Cannot launch session: Session ID is missing.',
-      });
-      return;
-    }
-
-    setLaunchState({ status: 'starting' });
-
-    try {
-      const apiBase = import.meta.env.VITE_API_BASE_URL?.replace(/\/$/, '') || '';
-      const endpoint = `${apiBase}/api/v1/interviews/${sessionId}/start`;
-
-      const response = await apiFetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-      });
-
-      if (response.ok) {
-        const data = await response.json();
-        const startedData: StartedSessionData = {
-          status: data.status || 'in_progress',
-          session_id: data.session_id || data.sessionId,
-          sessionId: data.session_id || data.sessionId,
-          current_question: data.current_question || data.currentQuestion,
-          currentQuestion: data.current_question || data.currentQuestion,
-          message: data.message || 'Interview session started successfully.',
-          started_at: data.started_at || data.startedAt || new Date().toISOString(),
-          config: submission.sessionData?.config || config,
-        };
-
-        setLaunchState({ status: 'started', startedSession: startedData });
-        if (onSessionStarted) {
-          onSessionStarted(startedData);
-        }
-        onClose();
-      } else {
-        const errorData = await response.json().catch(() => null);
-        const detailMsg = errorData?.detail
-          ? typeof errorData.detail === 'string'
-            ? errorData.detail
-            : JSON.stringify(errorData.detail)
-          : `HTTP error ${response.status}: Failed to launch interview session.`;
-
-        setLaunchState({
-          status: 'error',
-          errorMessage: detailMsg,
-        });
-      }
-    } catch (err: unknown) {
-      setLaunchState({
-        status: 'error',
-        errorMessage:
-          err instanceof TypeError && err.message === 'Failed to fetch'
-            ? 'Unable to connect to the backend server. Please verify that the FastAPI backend is running.'
-            : err instanceof Error
-            ? err.message
-            : 'Unable to connect to FastAPI backend server.',
-      });
-    }
-  };
-
+  }
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 animate-fadeIn"
-    >
-      {/* Backdrop */}
-      <div
-        className="fixed inset-0 bg-[#111111]/60 backdrop-blur-sm transition-opacity"
-        onClick={onClose}
-      />
-
-      {/* Modal Dialog Box */}
-      <div className="relative w-full max-w-xl max-h-[90vh] overflow-y-auto border border-[#E5DFD5] dark:border-[#27272E] bg-[#FAF8F5] dark:bg-[#141417] p-6 shadow-2xl sm:p-8 text-[#111111] dark:text-[#F4F4F5] rounded-3xl">
-        {/* Header */}
-        <div className="flex items-center justify-between pb-4 border-b border-[#E5DFD5] dark:border-[#232328]">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#18181C] text-white shadow-xs border border-[#2A2A30]">
-              <Sliders className="h-4 w-4 text-[#F59E0B]" />
-            </div>
-            <div>
-              <h3 id="modal-title" className="font-didone text-xl font-bold text-[#111111] dark:text-[#F4F4F5]">
-                Interview Configuration
-              </h3>
-              <p className="text-xs text-[#7A7875] dark:text-[#A1A1AA] font-mono">Calibrated Assessment Parameters</p>
-            </div>
-          </div>
-          <button
-            onClick={onClose}
-            aria-label="Close dialog"
-            className="p-2 rounded-full border border-[#E5DFD5] dark:border-[#2A2A30] text-[#7A7875] dark:text-[#A1A1AA] hover:bg-white dark:hover:bg-[#18181C] hover:text-[#111111] dark:hover:text-[#F4F4F5] transition cursor-pointer"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-
-        {/* Session Notice */}
-        <div className="mt-4 rounded-2xl border border-[#E5DFD5] dark:border-[#232328] bg-white dark:bg-[#111113] p-4 shadow-xs">
-          <div className="flex items-start gap-2.5">
-            <Info className="h-4 w-4 text-[#3A0F34] dark:text-[#F59E0B] shrink-0 mt-0.5" />
-            <div className="text-xs text-[#555555] dark:text-[#A1A1AA] space-y-0.5 font-sans leading-relaxed">
-              <span className="font-semibold text-[#111111] dark:text-[#F4F4F5]">Dynamic Assessment Engine: </span>
-              <span>
-                Challenges and adaptive follow-up drill-downs will be calibrated to your selected role and seniority level.
-              </span>
-            </div>
-          </div>
-        </div>
-
-        {/* Validation or Submission Errors */}
-        {(validationError || submission.status === 'error') && (
-          <div
-            role="alert"
-            className="mt-4 rounded-xl border border-rose-200 dark:border-rose-900 bg-rose-50/70 dark:bg-rose-950/60 p-3.5 text-rose-800 dark:text-rose-200 text-xs flex items-start gap-2.5"
-          >
-            <AlertCircle className="h-4 w-4 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
-            <div className="flex-1 font-mono">
-              <span className="font-semibold">Validation Error: </span>
-              <span>{validationError || submission.errorMessage}</span>
-            </div>
-          </div>
-        )}
-
-        {/* Success Confirmation Card */}
-        {submission.status === 'success' && submission.sessionData && (
-          <div className="mt-5 rounded-2xl border border-[#E5DFD5] dark:border-[#27272E] bg-white dark:bg-[#111113] p-4.5 shadow-xs">
-            <div className="flex items-start gap-3">
-              <CheckCircle2 className="h-5 w-5 text-[#3A0F34] dark:text-[#F59E0B] shrink-0 mt-0.5" />
-              <div className="flex-1 text-xs">
-                <div className="flex items-center justify-between">
-                  <p className="font-bold text-[#3A0F34] dark:text-[#F59E0B] text-sm">
-                    Configuration Verified & Saved
-                  </p>
-                  <span className="font-mono text-[11px] bg-[#FAF8F5] dark:bg-[#18181C] px-2.5 py-0.5 rounded-full text-[#111111] dark:text-[#F4F4F5] border border-[#E5DFD5] dark:border-[#2A2A30]">
-                    {submission.sessionData.sessionId}
-                  </span>
-                </div>
-                <p className="mt-1 text-[#555555] dark:text-[#A1A1AA]">
-                  {submission.sessionData.message}
-                </p>
-
-                <div className="mt-3 bg-[#FAF8F5] dark:bg-[#18181C] p-3 rounded-xl border border-[#E5DFD5] dark:border-[#2A2A30] grid grid-cols-2 gap-2 text-[11px] font-mono">
-                  <div>
-                    <span className="text-[#7A7875] dark:text-[#71717A]">Role:</span>{' '}
-                    <span className="font-semibold text-[#111111] dark:text-[#F4F4F5]">{submission.sessionData.config.role}</span>
-                  </div>
-                  <div>
-                    <span className="text-[#7A7875] dark:text-[#71717A]">Seniority:</span>{' '}
-                    <span className="font-semibold text-[#111111] dark:text-[#F4F4F5]">{submission.sessionData.config.difficulty}</span>
-                  </div>
-                  <div>
-                    <span className="text-[#7A7875] dark:text-[#71717A]">Language:</span>{' '}
-                    <span className="font-semibold text-[#3A0F34] dark:text-[#F59E0B]">{submission.sessionData.config.primaryLanguage}</span>
-                  </div>
-                  <div>
-                    <span className="text-[#7A7875] dark:text-[#71717A]">Question Count:</span>{' '}
-                    <span className="font-semibold text-[#3A0F34] dark:text-[#F59E0B]">{submission.sessionData.config.questionCount} Questions</span>
-                  </div>
-                </div>
-
-                <div className="mt-3 flex items-center justify-between pt-2 border-t border-[#E5DFD5] dark:border-[#232328]">
-                  <span className="text-[11px] text-[#7A7875] dark:text-[#71717A]">
-                    Parameters verified. Ready to launch interview.
-                  </span>
-                  <button
-                    type="button"
-                    onClick={handleReset}
-                    className="inline-flex items-center gap-1 text-[11px] font-mono font-medium text-[#3A0F34] dark:text-[#F59E0B] hover:underline transition-colors cursor-pointer"
-                  >
-                    <RotateCcw className="h-3 w-3" />
-                    <span>Change Settings</span>
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Configuration Form Controls */}
-        <form onSubmit={handleSubmit} className="mt-5 space-y-5">
-          {/* Target Engineering Role */}
-          <div>
-            <label htmlFor="role-select" className="block text-xs font-mono font-semibold uppercase tracking-wider text-[#7A7875] dark:text-[#A1A1AA]">
-              Target Engineering Role
-            </label>
-            <select
-              id="role-select"
-              value={config.role}
-              disabled={submission.status === 'submitting'}
-              onChange={(e) => {
-                setConfig({ ...config, role: e.target.value });
-                if (validationError) setValidationError(null);
-              }}
-              className="mt-1.5 w-full rounded-xl border border-slate-300 dark:border-[#2A2A30] bg-white dark:bg-[#111113] px-3.5 py-2.5 text-sm text-[#111111] dark:text-[#F4F4F5] focus:border-[#3A0F34] dark:focus:border-[#F59E0B] focus:outline-none focus:ring-2 focus:ring-[#F59E0B]/20 disabled:opacity-50 font-sans shadow-2xs"
-            >
-              <option value="Backend Engineer (Distributed Systems)">
-                Backend Engineer (Distributed Systems)
-              </option>
-              <option value="Systems Infrastructure & Reliability">
-                Systems Infrastructure & Reliability
-              </option>
-              <option value="Full-Stack Web Architect">
-                Full-Stack Web Architect
-              </option>
-              <option value="Data & Analytics Pipeline Engineer">
-                Data & Analytics Pipeline Engineer
-              </option>
-            </select>
-          </div>
-
-          {/* Seniority Level */}
-          <div>
-            <label className="block text-xs font-mono font-semibold uppercase tracking-wider text-[#7A7875] dark:text-[#A1A1AA] mb-1.5">
-              Seniority Level
-            </label>
-            <div className="grid grid-cols-4 gap-2">
-              {(['Junior', 'Mid', 'Senior', 'Staff'] as const).map((level) => (
-                <button
-                  key={level}
-                  type="button"
-                  disabled={submission.status === 'submitting'}
-                  onClick={() => {
-                    setConfig({ ...config, difficulty: level });
-                    if (validationError) setValidationError(null);
-                  }}
-                  className={`py-2.5 text-xs font-mono font-medium rounded-xl transition cursor-pointer disabled:opacity-50 ${
-                    config.difficulty === level
-                      ? 'border border-[#3A0F34] bg-[#3A0F34] text-white dark:border-[#F59E0B] dark:bg-[#F59E0B] dark:text-[#09090B] font-bold shadow-xs'
-                      : 'border border-[#E5DFD5] dark:border-[#2A2A30] bg-white dark:bg-[#111113] text-[#555555] dark:text-[#A1A1AA] hover:bg-[#F0EDE6] dark:hover:bg-[#18181C] hover:text-[#111111] dark:hover:text-[#F4F4F5] shadow-2xs'
-                  }`}
-                >
-                  {level}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Primary Coding Language */}
-          <div>
-            <div className="flex items-center justify-between mb-1.5">
-              <label className="block text-xs font-mono font-semibold uppercase tracking-wider text-[#7A7875] dark:text-[#A1A1AA]">
-                Primary Coding Language
-              </label>
-              <span className="flex items-center gap-1 text-[11px] font-mono text-[#3A0F34] dark:text-[#F59E0B]">
-                <ShieldCheck className="h-3 w-3 text-[#F59E0B]" /> Static Review Only (No Exec)
-              </span>
-            </div>
-            <div className="grid grid-cols-3 gap-2">
-              {(['Python', 'Java', 'SQL'] as const).map((lang) => (
-                <button
-                  key={lang}
-                  type="button"
-                  disabled={submission.status === 'submitting'}
-                  onClick={() => {
-                    setConfig({ ...config, primaryLanguage: lang });
-                    if (validationError) setValidationError(null);
-                  }}
-                  className={`py-2.5 text-xs font-mono font-medium rounded-xl transition cursor-pointer disabled:opacity-50 ${
-                    config.primaryLanguage === lang
-                      ? 'border border-[#3A0F34] bg-[#3A0F34] text-white dark:border-[#F59E0B] dark:bg-[#F59E0B] dark:text-[#09090B] font-bold shadow-xs'
-                      : 'border border-[#E5DFD5] dark:border-[#2A2A30] bg-white dark:bg-[#111113] text-[#555555] dark:text-[#A1A1AA] hover:bg-[#F0EDE6] dark:hover:bg-[#18181C] hover:text-[#111111] dark:hover:text-[#F4F4F5] shadow-2xs'
-                  }`}
-                >
-                  {lang}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Number of Questions Slider (3-10, default 5) */}
-          <div>
-            <div className="flex items-center justify-between">
-              <label htmlFor="question-range" className="block text-xs font-mono font-semibold uppercase tracking-wider text-[#7A7875] dark:text-[#A1A1AA]">
-                Question Count (Configurable 3–10)
-              </label>
-              <span className="text-xs font-bold text-[#3A0F34] dark:text-[#F59E0B] font-mono tabular-nums">
-                {config.questionCount} Questions {config.questionCount === 5 ? '(Standard)' : ''}
-              </span>
-            </div>
-            <input
-              id="question-range"
-              type="range"
-              min="3"
-              max="10"
-              step="1"
-              disabled={submission.status === 'submitting'}
-              value={config.questionCount}
-              onChange={(e) => {
-                setConfig({ ...config, questionCount: Number(e.target.value) });
-                if (validationError) setValidationError(null);
-              }}
-              className="mt-2 w-full accent-[#3A0F34] dark:accent-[#F59E0B] cursor-pointer disabled:opacity-50"
-            />
-            <div className="mt-1 flex justify-between text-[11px] text-[#7A7875] dark:text-[#71717A] font-mono tabular-nums">
-              <span>Min: 3</span>
-              <span>Standard: 5</span>
-              <span>Max: 10</span>
-            </div>
-          </div>
-
-          {/* Launch Error Alert */}
-          {launchState.status === 'error' && (
-            <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-rose-200 dark:border-rose-900 bg-rose-50/70 dark:bg-rose-950/60 p-3.5 text-xs text-rose-800 dark:text-rose-200 font-mono shadow-xs">
-              <AlertCircle className="h-4 w-4 shrink-0 text-rose-600 dark:text-rose-400 mt-0.5" />
-              <div>
-                <span className="font-semibold text-rose-900 dark:text-rose-300">Session Launch Error:</span>{' '}
-                <span>{launchState.errorMessage}</span>
-              </div>
-            </div>
-          )}
-
-          {/* Modal Footer Buttons */}
-          <div className="mt-8 flex flex-col sm:flex-row items-center justify-between gap-3 pt-4 border-t border-[#E5DFD5] dark:border-[#232328]">
-            <button
-              type="button"
-              onClick={onClose}
-              disabled={submission.status === 'submitting' || launchState.status === 'starting'}
-              className="w-full sm:w-auto rounded-xl border border-[#E5DFD5] dark:border-[#2A2A30] bg-white dark:bg-[#111113] px-4 py-2.5 text-xs font-mono font-medium text-[#111111] dark:text-[#F4F4F5] hover:bg-[#F0EDE6] dark:hover:bg-[#18181C] transition disabled:opacity-50 uppercase tracking-wider cursor-pointer shadow-2xs"
-            >
-              Close
-            </button>
-
-            <div className="flex items-center gap-3 w-full sm:w-auto justify-end font-mono">
-              {/* Submit to Backend Button */}
-              <button
-                type="submit"
-                disabled={submission.status === 'submitting' || launchState.status === 'starting'}
-                className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-[#3A0F34] to-[#55164D] hover:from-[#2E0B29] hover:to-[#45103E] dark:bg-[#18181C] dark:hover:bg-[#232328] border border-[#3A0F34] dark:border-[#2A2A30] px-5 py-2.5 text-xs font-bold text-white dark:text-[#F4F4F5] shadow-xs hover:shadow hover:-translate-y-0.5 active:translate-y-0 transition-all disabled:opacity-50 cursor-pointer uppercase tracking-wider"
-              >
-                {submission.status === 'submitting' ? (
-                  <>
-                    <Loader2 className="h-3.5 w-3.5 animate-spin text-[#F59E0B]" />
-                    <span>Verifying...</span>
-                  </>
-                ) : (
-                  <>
-                    <Sparkles className="h-3.5 w-3.5 text-[#F59E0B]" />
-                    <span>Save & Validate Config</span>
-                  </>
-                )}
-              </button>
-
-              {/* Connected Launch Button */}
-              {submission.status === 'success' && submission.sessionData?.sessionId ? (
-                <button
-                  type="button"
-                  onClick={handleLaunchSession}
-                  disabled={launchState.status === 'starting'}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-[#3A0F34] to-[#55164D] hover:from-[#2E0B29] hover:to-[#45103E] dark:bg-[#F59E0B] dark:hover:bg-[#D97706] border border-[#3A0F34] dark:border-[#F59E0B] px-5 py-2.5 text-xs font-bold text-white dark:text-[#09090B] shadow-xs hover:shadow hover:-translate-y-0.5 active:translate-y-0 transition-all disabled:opacity-50 cursor-pointer uppercase tracking-wider"
-                  title="Launch verified interview session and generate Question 1."
-                >
-                  {launchState.status === 'starting' ? (
-                    <>
-                      <Loader2 className="h-3.5 w-3.5 animate-spin text-[#09090B]" />
-                      <span>Generating Q1...</span>
-                    </>
-                  ) : (
-                    <>
-                      <Play className="h-3.5 w-3.5 text-[#09090B] fill-current" />
-                      <span>Launch Session</span>
-                    </>
-                  )}
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  disabled
-                  className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#FAF8F5] dark:bg-[#111113] px-4 py-2.5 text-xs font-semibold text-[#7A7875] dark:text-[#71717A] cursor-not-allowed border border-[#E5DFD5] dark:border-[#232328] uppercase tracking-wider"
-                  title="Validate and save configuration first to enable session launch."
-                >
-                  <Lock className="h-3.5 w-3.5" />
-                  <span>Launch Session (Validate First)</span>
-                </button>
-              )}
-            </div>
-          </div>
-        </form>
+    <Modal title="Ready to begin?" onClose={onClose} busy={!!stage}>
+      <div className="tight">
+        <span className="eyebrow">Interview setup</span>
+        <h3>{config.role}</h3>
+        <p>
+          {config.difficulty} · {config.primaryLanguage} · {config.questionCount} questions ·{' '}
+          {config.mode === 'voice' ? 'Voice' : 'Text'}
+        </p>
       </div>
-    </div>
-  );
-};
+      <p>
+        {config.mode === 'voice'
+          ? 'Allow microphone access to speak. Your browser may process speech online. You can pause or type at any time.'
+          : 'Type your reasoning or paste a code sample. Your code is reviewed as text.'}
+      </p>
+      {registered && (
+        <Notice ok>
+          Setup saved. Resume with ID <strong>{registered.session_id ?? registered.sessionId}</strong>.
+        </Notice>
+      )}
+      {error && <Notice>{error}</Notice>}
+      <Button variant="primary" busy={!!stage} onClick={() => launch()}>
+        {stage || 'Begin interview'}
+        {!stage && <ArrowRight />}
+      </Button>
+      {!registered && (
+        <Button disabled={!!stage} onClick={() => launch(true)}>
+          <Check />
+          Save setup for later
+        </Button>
+      )}
+    </Modal>
+  )
+}

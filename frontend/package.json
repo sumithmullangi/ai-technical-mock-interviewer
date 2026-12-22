@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
-    "test": "node --test --experimental-strip-types tests/webSpeechVoice.test.mjs",
+    "test": "node --test --experimental-strip-types tests/webSpeechVoice.test.mjs tests/analytics.test.mjs",
     "preview": "vite preview"
   },
   "dependencies": {

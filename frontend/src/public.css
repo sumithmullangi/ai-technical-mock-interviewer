@@ -1,0 +1,157 @@
+.top {
+  position: relative;
+  z-index: 5;
+  background: var(--bg);
+  border-bottom: 1px solid var(--line);
+}
+.top nav {
+  position: relative;
+  height: 78px;
+  flex-wrap: nowrap;
+}
+.navlinks,
+.top-actions,
+footer .row {
+  gap: clamp(14px, 2.5vw, 34px);
+  color: var(--soft);
+  font-size: 14px;
+  font-weight: 500;
+}
+.navlinks button {
+  padding: 10px 0;
+}
+.navlinks button[aria-current],
+.navlinks button:hover,
+footer :is(button, a):hover {
+  color: var(--accent);
+}
+.top-actions {
+  gap: 8px;
+}
+.mobile-toggle,
+.avatar {
+  border-radius: 50%;
+  width: 39px;
+  height: 39px;
+  display: grid;
+  place-items: center;
+}
+.avatar {
+  background: var(--tint);
+  color: var(--accent);
+  border: 1px solid var(--line);
+}
+.mobile-toggle {
+  display: none;
+}
+.nav-pop {
+  position: absolute;
+  right: 0;
+  top: 90%;
+  width: min(285px, 94vw);
+  max-height: 78dvh;
+  overflow: auto;
+  box-shadow: var(--shade);
+  display: grid;
+  padding: 10px;
+  animation: arrive 0.18s;
+}
+.nav-pop > * {
+  padding: 11px 14px;
+  text-align: left;
+  border-radius: 9px;
+  overflow-wrap: anywhere;
+}
+.nav-pop button:hover {
+  background: var(--raised);
+}
+footer {
+  border-top: 1px solid var(--line);
+  padding: 40px 0;
+  margin-top: auto;
+}
+footer .muted .row {
+  font-size: 13px;
+  color: inherit;
+}
+.signal {
+  width: 100%;
+  display: block;
+  mask-image: linear-gradient(0deg, transparent, black 20% 80%, transparent);
+}
+.signal.sounding > g {
+  animation: talk 0.75s infinite alternate ease-in-out;
+  transform-origin: center;
+}
+@keyframes talk {
+  0% {
+    transform: scaleY(0.6);
+  }
+  42% {
+    transform: scaleY(1.1);
+  }
+  78% {
+    transform: scaleY(0.84);
+  }
+}
+.step-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5%;
+}
+.feature-block {
+  padding: 42px 0;
+}
+.feature-block h2 {
+  font-size: clamp(28px, 3vw, 42px);
+  max-width: 650px;
+}
+.feature-block .step-grid {
+  margin-top: 18px;
+}
+.feature-block .stack > p {
+  max-width: 440px;
+}
+summary {
+  font-weight: 540;
+}
+details[open] > summary {
+  margin-bottom: 16px;
+}
+@media (max-width: 990px) {
+  .navlinks,
+  .top-actions .signin {
+    display: none;
+  }
+  .mobile-toggle {
+    display: grid;
+  }
+}
+@media (max-width: 790px) {
+  .step-grid {
+    grid-template-columns: 1fr;
+    gap: 28px;
+  }
+  .top nav {
+    height: 66px;
+  }
+}
+@media (max-width: 530px) {
+  .top-actions {
+    gap: 3px;
+  }
+  .top-actions .primary {
+    display: none;
+  }
+  .brand {
+    font-size: 18px;
+  }
+}
+@media (max-width: 350px) {
+  .top nav {
+    gap: 5px;
+  }
+}
+.nav-pop > button {
+  min-height: 44px;
+}
