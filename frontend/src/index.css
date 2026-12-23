@@ -48,6 +48,13 @@
   --small: 10px;
   --gap: clamp(16px, 2vw, 24px);
   --pad: clamp(18px, 2.3vw, 32px);
+  --motion-press: 90ms;
+  --motion-fast: 145ms;
+  --motion-ui: 210ms;
+  --motion-enter: 320ms;
+  --motion-chart: 480ms;
+  --ease-enter: cubic-bezier(0.2, 0.76, 0.24, 1);
+  --ease-shift: cubic-bezier(0.4, 0, 0.2, 1);
   --mono: 'Geist Mono', monospace;
   --tiny: 12px;
   --body: 15px;
@@ -122,7 +129,10 @@ textarea {
   color: var(--ink);
   width: 100%;
   padding: 11px 13px;
-  transition: border-color 0.18s;
+  transition:
+    border-color var(--motion-fast),
+    box-shadow var(--motion-fast),
+    background-color var(--motion-ui);
 }
 input::placeholder,
 textarea::placeholder {
@@ -213,7 +223,7 @@ svg {
 .page {
   width: min(1060px, 91%);
   margin: clamp(32px, 5vw, 72px) auto 80px;
-  animation: arrive 0.28s ease-out;
+  animation: arrive var(--motion-enter) var(--ease-enter);
 }
 .stack,
 .tight {
@@ -297,13 +307,18 @@ small {
   padding: 10px 16px;
   border: 1px solid transparent;
   transition:
-    background 0.16s,
-    box-shadow 0.16s,
-    border-color 0.16s,
-    translate 0.16s;
+    color var(--motion-fast),
+    background-color var(--motion-fast),
+    box-shadow var(--motion-ui),
+    border-color var(--motion-fast),
+    opacity var(--motion-fast),
+    translate var(--motion-fast) var(--ease-enter),
+    scale var(--motion-fast) var(--ease-enter);
 }
 .btn:active:enabled {
   translate: 0 1px;
+  scale: 0.985;
+  transition-duration: var(--motion-press);
 }
 .btn.primary {
   background: var(--gold);
@@ -398,7 +413,7 @@ small {
   overscroll-behavior: contain;
 }
 .sheet[open] {
-  animation: arrive 0.2s ease-out;
+  animation: sheet-in var(--motion-ui) var(--ease-enter);
 }
 .sheet.wide {
   width: min(740px, 93vw);
@@ -408,6 +423,7 @@ small {
 }
 .sheet::backdrop {
   background: #050508ba;
+  animation: fade-backdrop var(--motion-ui) ease-out;
 }
 body:has(dialog[open]) {
   overflow: hidden;
@@ -445,15 +461,27 @@ body:has(dialog[open]) {
   height: 100%;
   background: var(--gold);
   border-radius: inherit;
-  transition: width 0.4s;
+  transition: transform var(--motion-enter) var(--ease-enter);
   transform-origin: left;
-  animation: grow 0.5s;
+  animation: grow var(--motion-chart) var(--ease-enter);
 }
 .skeleton {
   min-height: 110px;
-  background: linear-gradient(110deg, var(--surface) 30%, var(--raised), var(--surface) 70%);
-  background-size: 220% 100%;
-  animation: loading 1.6s infinite linear;
+  position: relative;
+  background: var(--raised);
+}
+.skeleton::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    105deg,
+    transparent 15%,
+    color-mix(in srgb, var(--ink) 4%, transparent),
+    transparent 85%
+  );
+  animation: loading 1.55s infinite linear;
 }
 .spin {
   animation: rotate 0.9s linear infinite;
@@ -475,8 +503,11 @@ body:has(dialog[open]) {
   }
 }
 @keyframes loading {
+  from {
+    transform: translateX(-100%);
+  }
   to {
-    background-position: -220% 0;
+    transform: translateX(100%);
   }
 }
 @media (max-width: 720px) {
@@ -494,19 +525,35 @@ body:has(dialog[open]) {
   }
 }
 
+.intro-replay {
+  margin: 0;
+  border: 0;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+}
+.intro-replay::backdrop {
+  background: transparent;
+}
+@media (max-width: 520px) {
+  .intro-replay :is(.intro-main-interview, .intro-echo) {
+    font-size: min(10.5vw, 2.8rem) !important;
+  }
+  .intro-replay :has(> .intro-main-mock) > :is(.intro-echo, .intro-main-mock) {
+    font-size: min(15vw, 3.8rem) !important;
+  }
+}
 /* 7. MOCKINTERVIEW Two-Line Wordmark & Translucent Horizontal Echoes */
 .intro-main-mock {
   animation: mockinterviewLineMock 1.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-  will-change: transform, opacity, letter-spacing;
 }
 
 .intro-main-interview {
   animation: mockinterviewLineInterview 1.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-  will-change: transform, opacity, letter-spacing;
 }
 
 .intro-echo {
-  will-change: transform, opacity, letter-spacing;
   pointer-events: none;
 }
 
@@ -530,18 +577,13 @@ body:has(dialog[open]) {
   0% {
     opacity: 0;
     transform: translate3d(-30px, 0, 0);
-    letter-spacing: 0.32em;
-    filter: blur(0.5px);
   }
   30% {
     opacity: 0.9;
-    filter: blur(0px);
   }
   100% {
     opacity: 1;
     transform: translate3d(0, 0, 0);
-    letter-spacing: 0.22em;
-    filter: blur(0px);
   }
 }
 
@@ -549,18 +591,13 @@ body:has(dialog[open]) {
   0% {
     opacity: 0;
     transform: translate3d(-36px, 0, 0);
-    letter-spacing: 0.24em;
-    filter: blur(0.5px);
   }
   30% {
     opacity: 0.9;
-    filter: blur(0px);
   }
   100% {
     opacity: 1;
     transform: translate3d(0, 0, 0);
-    letter-spacing: 0.14em;
-    filter: blur(0px);
   }
 }
 
@@ -679,4 +716,204 @@ body:has(dialog[open]) {
 }
 main:focus {
   outline: none;
+}
+
+/* Native route snapshots are limited to ordinary page changes. */
+@media (prefers-reduced-motion: no-preference) {
+  ::view-transition {
+    pointer-events: none;
+  }
+  ::view-transition-old(root) {
+    animation: route-out var(--motion-fast) ease-out both;
+  }
+  ::view-transition-new(root) {
+    animation: route-in var(--motion-ui) var(--ease-enter) both;
+  }
+
+  :root[data-theme-shift]
+    :is(
+      body,
+      .top,
+      footer,
+      .home,
+      .panel,
+      .sheet,
+      .insight-surface,
+      .ar-panel,
+      .workspace,
+      .room-header,
+      .interview-desk,
+      .response-side,
+      .demo-shell,
+      .interviewer-side,
+      h1,
+      h2,
+      h3,
+      p,
+      pre
+    ) {
+    transition:
+      color var(--motion-fast),
+      background-color var(--motion-ui),
+      border-color var(--motion-ui);
+  }
+  .theme-toggle svg {
+    animation: switch-icon var(--motion-ui) var(--ease-enter);
+  }
+}
+@keyframes route-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes route-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes switch-icon {
+  from {
+    opacity: 0.45;
+    transform: rotate(-24deg) scale(0.84);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sheet::backdrop {
+    animation: none !important;
+    transition: none !important;
+  }
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}
+
+/* Native dialog retains focus containment through dismissal. */
+.sheet[open][data-dismissing] {
+  animation: sheet-out var(--motion-fast) ease-in forwards;
+}
+.sheet[data-dismissing] .sheet-inner {
+  pointer-events: none;
+}
+.sheet[data-dismissing]::backdrop {
+  animation: fade-backdrop var(--motion-fast) ease-in reverse forwards;
+}
+@keyframes sheet-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.99);
+  }
+}
+@keyframes sheet-out {
+  to {
+    opacity: 0;
+    transform: translateY(4px) scale(0.994);
+  }
+}
+@keyframes fade-backdrop {
+  from {
+    opacity: 0;
+  }
+}
+.notice,
+.empty {
+  animation: arrive var(--motion-ui) var(--ease-enter);
+}
+.notice svg,
+.password .btn svg {
+  animation: switch-icon var(--motion-ui) var(--ease-enter);
+}
+.btn[aria-busy='true'] {
+  cursor: progress;
+  opacity: 0.82;
+}
+.btn.danger:hover:enabled {
+  background: #a92c26;
+}
+.link {
+  transition:
+    color var(--motion-fast),
+    opacity var(--motion-fast);
+}
+.link:active {
+  opacity: 0.75;
+}
+:is(.field, .setup-grid) :is(input:not([type='range']), select):focus-visible {
+  box-shadow: 0 0 0 4px var(--tint);
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+input:is([type='checkbox'], [type='radio']) {
+  width: 17px;
+  height: 17px;
+  transition:
+    scale var(--motion-fast) var(--ease-enter),
+    box-shadow var(--motion-ui);
+  border-radius: 4px;
+  cursor: pointer;
+}
+input[type='radio'] {
+  border-radius: 50%;
+}
+input:is([type='checkbox'], [type='radio']):active:enabled {
+  scale: 0.89;
+}
+input:is([type='checkbox'], [type='radio']):checked {
+  box-shadow: 0 0 0 3px var(--tint);
+}
+@media (hover: hover) and (pointer: fine) {
+  .btn.primary:enabled:hover {
+    translate: 0 -1px;
+  }
+  .btn.primary:enabled:active {
+    translate: 0 1px;
+  }
+  .link:enabled:hover {
+    color: var(--ink);
+  }
+  :is(.field input, .field select):enabled:hover:not(:focus) {
+    border-color: var(--muted);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .btn:enabled:is(:active, :hover),
+  input:is([type='checkbox'], [type='radio']):enabled:active,
+  .setup-page :is(.segments button, .choice):enabled:active {
+    scale: none;
+    translate: none;
+  }
+  .home .btn:hover .lucide,
+  .top .btn:hover .lucide,
+  .history-item:hover .history-action svg {
+    transform: none !important;
+  }
+}
+
+.challenge:focus-visible,
+.history-item:focus-visible {
+  outline-offset: -2px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .profile-stats,
+  .history-list,
+  .settings-account {
+    animation: arrive var(--motion-ui) var(--ease-enter);
+  }
+  .challenge,
+  .history-item {
+    transition:
+      background-color var(--motion-fast),
+      border-color var(--motion-ui),
+      box-shadow var(--motion-ui);
+  }
+  .challenge:is(:hover, :focus-visible) {
+    box-shadow: inset 0 0 0 1px var(--tint);
+  }
+  .challenge .link svg {
+    transition: transform var(--motion-fast);
+  }
+  .challenge:is(:hover, :focus-visible) .link svg {
+    transform: translateX(2px);
+  }
 }

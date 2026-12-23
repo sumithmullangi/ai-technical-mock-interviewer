@@ -41,6 +41,7 @@ export interface InterviewConfig {
 }
 
 export interface ConfiguredSession {
+  user_id?: string | null
   status: string
   session_id?: string
   sessionId?: string
@@ -70,6 +71,7 @@ export interface InterviewQuestion {
 }
 
 export interface StartedSessionData {
+  user_id?: string | null
   savedAnswer?: AnswerSubmitResponse
   followUps?: FollowUpQuestionData[]
 
@@ -246,6 +248,8 @@ export interface QuestionReportItemData {
     answered_at?: string | null
     answeredAt?: string | null
     probing_reason?: string | null
+    probingReason?: string | null
+    feedback?: string | null
   }>
 }
 

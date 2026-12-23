@@ -1,181 +1,176 @@
 import { useEffect, useState } from 'react'
-import { ArrowLeft, ArrowRight, Printer, RefreshCw, Share2 } from 'lucide-react'
-import type { StartedSessionData, InterviewReportData, QuestionReportItemData } from '../types'
+import {
+  ArrowLeft,
+  ArrowRight,
+  CalendarDays,
+  History,
+  Printer,
+  RefreshCw,
+  Share2,
+  UserRound,
+} from 'lucide-react'
+import type { StartedSessionData, InterviewReportData } from '../types'
+import { useAuth } from '../context/useAuth'
 import { interview, problem } from '../utils/interviews'
-import { dimensions } from '../utils/rubric'
+import { assessment, type Assessment } from '../utils/assessment'
+import { Breakdown, Findings, Roadmap } from './AssessmentDetails'
+import { ReportQuestions, ReportNavigation } from './ReportQuestions'
+import { UserHistoryModal } from './UserHistoryModal'
 import type { NavTab, ThemeMode } from './Navbar'
-import { Button, Empty, Loading, Meter, Notice, ThemeButton } from './UI'
+import { Button, Loading, Mark, Notice, ThemeButton } from './UI'
 
-function Score({ value }: { value?: number | null }) {
+function Gauge({ score, rating }: { score: number | null; rating?: string }) {
   return (
-    <div className="score-ring">
-      {value != null && (
-        <svg viewBox="0 0 120 120" aria-hidden>
-          <circle cx="60" cy="60" r="53" pathLength="100" />
-          <circle cx="60" cy="60" r="53" pathLength="100" strokeDasharray={value * 10 + ' 100'} />
+    <div className="ar-gauge">
+      {score !== null && (
+        <svg viewBox="0 0 224 196" aria-hidden>
+          <g fill="none" strokeWidth="8" strokeLinecap="round">
+            <path stroke="var(--line)" d="M23.63 149.51 A96 96 0 1 1 200.37 149.51" />
+            {score > 0 && (
+              <path
+                className="ar-arc"
+                stroke="var(--accent)"
+                d="M23.63 149.51 A96 96 0 1 1 200.37 149.51"
+                pathLength="100"
+                strokeDasharray={score * 10 + ' 100'}
+              />
+            )}
+          </g>
+          {Array.from({ length: 51 }, (_, i) => (
+            <line
+              key={i}
+              transform={'rotate(' + (i * 4.52 - 113) + ' 112 112)'}
+              x1="112"
+              x2="112"
+              y1="26"
+              y2={i % 5 ? 30 : 35}
+              stroke={i < score * 5 ? 'var(--accent)' : 'var(--stroke)'}
+              strokeWidth={i % 5 ? 1 : 1.6}
+            />
+          ))}
         </svg>
       )}
-      <div>
-        {value == null ? '—' : value}
-        <small> / 10</small>
+      <div className="ar-score">
+        <span>Overall score</span>
+        <strong>
+          {score === null ? '—' : score}
+          {score !== null && <small> / 10</small>}
+        </strong>
+        {(rating || score === null) && <div>{rating || 'Unscored'}</div>}
       </div>
     </div>
   )
 }
 
-function Notes({ title, lines }: { title: string; lines?: string[] }) {
-  return lines?.length ? (
-    <section className="tight">
-      <h3>{title}</h3>
-      <ul>
-        {lines.map((text, i) => (
-          <li key={i}>{text}</li>
-        ))}
-      </ul>
-    </section>
-  ) : null
+function reportDate(stamp?: string) {
+  if (!stamp || !Number.isFinite(Date.parse(stamp))) return
+  return new Date(stamp).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
 }
 
-function Review({ item: q, first }: { item: QuestionReportItemData; first: boolean }) {
-  const score = q.overall_score ?? q.overallScore
-  const values = [
-    q.correctness_score ?? q.correctnessScore,
-    q.technical_depth_score ?? q.technicalDepthScore,
-    q.edge_cases_score ?? q.edgeCasesScore,
-    q.communication_score ?? q.communicationScore,
-  ]
-  const code = q.starter_code ?? q.starterCode
-  const answer = q.answer_text ?? q.answerText
+interface ResultsProps {
+  session: StartedSessionData
+  completedAt?: string
+  candidate?: string
+  report: InterviewReportData
+}
+
+function Coverage({ data }: { data: Assessment }) {
+  const { answered, total, evaluated } = data
+  const missing = answered != null && evaluated != null ? Math.max(0, answered - evaluated) : 0
   return (
-    <details className="panel" open={first}>
-      <summary>
-        <span className="gold">Q{q.question_number ?? q.questionNumber}</span> ·{' '}
-        {q.topic || q.title || 'Technical question'} ·{' '}
-        {score != null ? score + '/10' : answer ? 'Unscored' : 'Unanswered'}
-      </summary>
-      <div className="stack">
-        <h3>{q.question_text ?? q.questionText}</h3>
-        {code && (
-          <details>
-            <summary>Starter code</summary>
-            <pre>{code}</pre>
-          </details>
-        )}
-        {answer && (
-          <div className="tight">
-            <span className="eyebrow">Your answer</span>
-            <p className="whitespace-pre-wrap">{answer}</p>
-          </div>
-        )}
-        <div className="row">
-          {values.map(
-            (v, i) =>
-              v != null && (
-                <span className="pill" key={i}>
-                  {dimensions[i].label} · {v}/10
-                </span>
-              ),
-          )}
-        </div>
-        {q.feedback && <p>{q.feedback}</p>}
-        <Notes title="Strengths" lines={q.strengths} />
-        <Notes title="Areas to improve" lines={q.weaknesses} />
-        <Notes title="Missed concepts" lines={q.missing_concepts ?? q.missingConcepts} />
-        <Notes title="Try next" lines={q.suggestions} />
-        {(q.follow_ups ?? q.followUps)?.map((f) => (
-          <div className="tight" key={f.id}>
-            <span className="eyebrow">Follow-up {f.follow_up_number ?? f.followUpNumber}</span>
-            <strong>{f.question_text ?? f.questionText}</strong>
-            <p>{f.candidate_answer ?? f.candidateAnswer ?? 'No answer recorded.'}</p>
-          </div>
-        ))}
-      </div>
-    </details>
+    <div className="ar-coverage">
+      {answered != null && (
+        <span>
+          <strong>
+            {answered}
+            {total != null && ' of ' + total}
+          </strong>{' '}
+          answered
+        </span>
+      )}
+      {evaluated != null && (
+        <span>
+          <strong>{evaluated}</strong> evaluated
+        </span>
+      )}
+      {missing > 0 && evaluated !== 0 && (
+        <span>
+          <strong>{missing}</strong> without evaluation
+        </span>
+      )}
+    </div>
   )
 }
-function Results({ report: r }: { report: InterviewReportData }) {
-  const score = r.overall_score ?? r.overallScore
-  const date = r.created_at ?? r.createdAt
-  const s = r.scores
-  const values = [
-    s.correctness_average ?? s.correctnessAverage,
-    s.technical_depth_average ?? s.technicalDepthAverage,
-    s.edge_cases_average ?? s.edgeCasesAverage,
-    s.communication_average ?? s.communicationAverage,
-  ]
-  const questions = r.per_question_results ?? r.perQuestionResults ?? []
-  const gaps = [...new Set(questions.flatMap((q) => q.missing_concepts ?? q.missingConcepts ?? []))]
-  const areas = r.improvement_areas ?? r.improvementAreas ?? r.weaknesses
-  const next = r.study_recommendations ?? r.studyRecommendations
+
+function Results({ session, completedAt, candidate, report: r }: ResultsProps) {
+  const data = assessment(r)
+  const completed = reportDate(completedAt)
+  const date = completed ?? reportDate(r.created_at ?? r.createdAt)
+  const level = r.difficulty || session.config?.difficulty
+  const language = r.primary_language || r.primaryLanguage || session.config?.primaryLanguage
   return (
     <>
-      <div className="tight">
-        <span className="eyebrow">
-          Interview report {date && ' · ' + new Date(date).toLocaleDateString()}
-        </span>
-        <h1>{r.role}</h1>
-        <p>
-          {r.difficulty} · {r.primary_language ?? r.primaryLanguage} ·{' '}
-          {r.answered_questions ?? r.answeredQuestions} of {r.total_questions ?? r.totalQuestions} answered
-          · {r.evaluated_questions ?? r.evaluatedQuestions} evaluated
-        </p>
-      </div>
-      <div className="cols">
-        <div className="panel stack next">
-          <div className="row">
-            <Score value={score} />
-            <div className="tight">
-              <span className="eyebrow">Overall score</span>
-              <h2>{r.performance_rating ?? r.performanceRating}</h2>
-            </div>
+      <header className="ar-panel ar-header" id="overview" tabIndex={-1}>
+        <div className="ar-summary">
+          <div className="eyebrow">
+            <Mark /> Interview report
           </div>
-          {score == null && <p>No evaluated answers were available to score.</p>}
-          <p>{r.summary_narrative ?? r.summaryNarrative}</p>
+          <h1>{r.role || session.config?.role || 'Technical interview'}</h1>
+          <div className="ar-meta">
+            {candidate && (
+              <span>
+                <UserRound aria-hidden />
+                {candidate}
+              </span>
+            )}
+            {level && <span>{level}</span>}
+            {language && <span>{language}</span>}
+            {date && (
+              <span>
+                <CalendarDays aria-hidden />
+                {completed ? 'Completed' : 'Report issued'} {date}
+              </span>
+            )}
+          </div>
+          <Coverage data={data} />
         </div>
-        <div className="panel stack">
-          <h2>Scoring breakdown</h2>
-          {dimensions.map(({ key, label, weight }, i) => {
-            const v = values[i]
-            return (
-              <div className="tight" key={key}>
-                <div className="split">
-                  <span>
-                    {label} <small>· {weight}%</small>
-                  </span>
-                  <strong>{v == null ? 'Unscored' : v + '/10'}</strong>
-                </div>
-                {v != null && <Meter label={label} max={10} value={v} />}
-              </div>
-            )
-          })}
-        </div>
-      </div>
-      {!!(r.strengths?.length || areas?.length || gaps.length || next?.length) && (
-        <section className="panel cols">
-          <Notes title="Strengths" lines={r.strengths} />
-          <Notes title="Areas to improve" lines={areas} />
-          <Notes title="Missed concepts" lines={gaps} />
-          <Notes title="Study next" lines={next} />
-        </section>
-      )}
-      <h2>Question review</h2>
-      {questions.length ? (
-        questions.map((q, i) => <Review key={q.question_number ?? q.questionNumber} item={q} first={!i} />)
-      ) : (
-        <Empty title="No questions recorded" />
-      )}
+        <Gauge score={data.score} rating={data.rating} />
+        {(data.narrative || data.score === null) && (
+          <div className="ar-narrative">
+            <h2>Executive summary</h2>
+            {data.score === null && (
+              <p>
+                {data.evaluated === 0
+                  ? 'No evaluated answers were available to score.'
+                  : 'The report does not include an overall score.'}
+              </p>
+            )}
+            {data.narrative && <p className="ar-prose">{data.narrative}</p>}
+          </div>
+        )}
+      </header>
+      <ReportNavigation />
+      <Breakdown data={data} />
+      <Findings data={data} />
+      <ReportQuestions questions={data.questions} />
+      <Roadmap data={data} level={level} />
     </>
   )
 }
-
 export function PerformanceReport({
   session,
+  completedAt,
+  onReload,
+  onResumeSession,
   onEndSession,
   onNavigateTab,
   theme,
   onToggleTheme,
 }: {
   session: StartedSessionData
+  completedAt?: string
+  onReload: () => void
+  onResumeSession: (id: string) => void
   onEndSession: () => void
   onNavigateTab: (t: NavTab) => void
   theme: ThemeMode
@@ -185,11 +180,26 @@ export function PerformanceReport({
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
   const [loading, setLoading] = useState(true)
-  const [revision, refresh] = useState(0)
+  const { user } = useAuth()
+  const [history, setHistory] = useState(false)
+  const candidate =
+    user && user.id === session.user_id
+      ? user.full_name.trim()
+      : session.user_id === null
+        ? 'Guest candidate'
+        : undefined
+  const [request, setRequest] = useState({ regenerate: false })
+  function fetchReport(regenerate: boolean) {
+    setError('')
+    setMessage('')
+    setLoading(true)
+    setRequest({ regenerate })
+  }
   useEffect(() => {
     const controller = new AbortController()
     const { signal } = controller
-    const url = '/' + encodeURIComponent(session.session_id) + '/report' + (revision ? '?refresh=true' : '')
+    const url =
+      '/' + encodeURIComponent(session.session_id) + '/report' + (request.regenerate ? '?refresh=true' : '')
     const timer = window.setTimeout(() => {
       interview<InterviewReportData>(url, undefined, signal)
         .then((report) => {
@@ -206,7 +216,7 @@ export function PerformanceReport({
       window.clearTimeout(timer)
       controller.abort()
     }
-  }, [session.session_id, revision])
+  }, [session.session_id, request])
   useEffect(() => {
     const folded = new Set<HTMLDetailsElement>()
     function expand() {
@@ -241,23 +251,28 @@ export function PerformanceReport({
     }
   }
   return (
-    <div className="page stack report">
-      <div className="split tools">
-        <Button onClick={onEndSession}>
-          <ArrowLeft />
-          Dashboard
-        </Button>
+    <div className="page report">
+      <div className="split ar-toolbar ar-tools">
+        <div className="row">
+          <Button variant="quiet" onClick={onEndSession}>
+            <ArrowLeft />
+            Dashboard
+          </Button>
+          {user && (
+            <Button variant="quiet" onClick={() => setHistory(true)}>
+              <History />
+              History
+            </Button>
+          )}
+        </div>
         <div className="row">
           <ThemeButton theme={theme} onClick={onToggleTheme} />
           <Button
-            onClick={() => {
-              setError('')
-              setLoading(true)
-              refresh((v) => v + 1)
-            }}
+            title={error ? 'Read the saved report again' : 'Regenerate the report from saved evaluations'}
             busy={loading}
+            onClick={() => fetchReport(!error && !!data)}
           >
-            <RefreshCw />
+            {!loading && <RefreshCw />}
             {error ? 'Retry' : 'Refresh'}
           </Button>
           <Button disabled={!data} onClick={() => window.print()}>
@@ -270,19 +285,36 @@ export function PerformanceReport({
           </Button>
         </div>
       </div>
-      {message && <p role="status">{message}</p>}
-      {error && <Notice>{error}</Notice>}
+      {message && (
+        <p className="ar-tools" role="status">
+          {message}
+        </p>
+      )}
+      {error && (
+        <div className="ar-tools tight">
+          <Notice>
+            {error}
+            {data && ' The previously loaded report is still shown.'}
+          </Notice>
+          {!data && (
+            <div className="row">
+              <Button onClick={onReload}>Reload session</Button>
+            </div>
+          )}
+        </div>
+      )}
       {data ? (
-        <Results report={data} />
+        <Results session={session} completedAt={completedAt} candidate={candidate} report={data} />
       ) : (
         loading && (
-          <>
+          <div className="ar-panel ar-loading">
             <h1>Preparing your report</h1>
-            <Loading />
-          </>
+            <Loading label="Loading interview report" />
+            <Loading label="Loading question analysis" />
+          </div>
         )
       )}
-      <div className="split tools">
+      <div className="split ar-footer ar-tools">
         <button className="link" onClick={() => onNavigateTab('landing')}>
           Home
         </button>
@@ -290,6 +322,9 @@ export function PerformanceReport({
           New interview <ArrowRight />
         </Button>
       </div>
+      {history && user && (
+        <UserHistoryModal onClose={() => setHistory(false)} onResumeSession={onResumeSession} />
+      )}
     </div>
   )
 }

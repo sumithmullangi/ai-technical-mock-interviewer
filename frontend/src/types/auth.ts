@@ -54,6 +54,7 @@ export interface UserInterviewHistoryItem {
   session_id: string;
   user_id?: string | null;
   score?: number | null;
+  primary_answer_times?: string[];
   config: {
     role: string;
     difficulty: 'Junior' | 'Mid' | 'Senior' | 'Staff';

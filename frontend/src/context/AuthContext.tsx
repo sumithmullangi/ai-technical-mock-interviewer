@@ -207,11 +207,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
 
       setUser(resData)
-      if (resData.preferences) {
-        try {
-          localStorage.setItem('mockinterview_preferences', JSON.stringify(resData.preferences))
-        } catch {}
-      }
       return { success: true }
     } catch {
       return {

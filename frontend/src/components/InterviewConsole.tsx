@@ -1,5 +1,14 @@
 import { useState } from 'react'
-import { ArrowRight, Keyboard, Mic, RotateCcw } from 'lucide-react'
+import {
+  ArrowRight,
+  Keyboard,
+  Mic,
+  RotateCcw,
+  ListOrdered,
+  CodeXml,
+  ChartNoAxesColumnIncreasing,
+  Layers3,
+} from 'lucide-react'
 import { useAuth } from '../context/useAuth'
 import type { ConfiguredSession, InterviewConfig, StartedSessionData } from '../types'
 import { defaults, languages, levels, roles } from '../utils/interviews'
@@ -51,7 +60,7 @@ export function InterviewConsole({
   }
   const role = [config.role.trim(), ...focus].join(' · ')
   return (
-    <div className="page stack">
+    <div className="page stack setup-page">
       <div className="split">
         <div className="tight">
           <span className="eyebrow">Practice studio</span>
@@ -73,103 +82,122 @@ export function InterviewConsole({
           setModal('launch')
         }}
       >
-        <section className="panel stack">
-          <label className="field">
-            Target role
-            <input
-              list="role-options"
-              required
-              minLength={2}
-              maxLength={100}
-              value={config.role}
-              onChange={(e) => update({ role: e.target.value })}
-            />
-          </label>
-          <datalist id="role-options">
-            {roles.map((r) => (
-              <option key={r}>{r}</option>
-            ))}
-          </datalist>
-          <div className="tight">
-            <span className="muted">Choose a role or enter your own</span>
-            <div className="row">
-              {roles.map((r, i) => (
-                <button
-                  key={r}
-                  type="button"
-                  className="pill choice"
-                  aria-pressed={r === config.role}
-                  onClick={() => update({ role: r })}
-                >
-                  {['Backend', 'Full stack', 'Infrastructure', 'Data'][i]}
-                </button>
-              ))}
+        <section className="panel stack setup-fields">
+          <div className="setup-group">
+            <div className="group-title">
+              <span>01</span>
+              <h2>Position</h2>
             </div>
-          </div>
-          <fieldset className="tight">
-            <legend>Seniority & difficulty</legend>
-            <div className="segments">
-              {levels.map((l) => (
-                <button
-                  key={l}
-                  type="button"
-                  onClick={() => update({ difficulty: l })}
-                  aria-pressed={config.difficulty === l}
-                >
-                  {l}
-                </button>
-              ))}
-            </div>
-          </fieldset>
-          <div className="cols">
             <label className="field">
-              Programming language
-              <select
-                value={config.primaryLanguage}
-                onChange={(e) => update({ primaryLanguage: languages[e.target.selectedIndex] })}
-              >
-                {languages.map((l) => (
-                  <option key={l}>{l}</option>
-                ))}
-              </select>
-            </label>
-            <label className="field">
-              <span>Questions · {config.questionCount}</span>
+              Target role
               <input
-                type="range"
-                min="3"
-                max="10"
-                value={config.questionCount}
-                onChange={(e) => update({ questionCount: Number(e.target.value) })}
+                list="role-options"
+                required
+                minLength={2}
+                maxLength={100}
+                value={config.role}
+                onChange={(e) => update({ role: e.target.value })}
               />
             </label>
-          </div>
-          <details>
-            <summary>Focus topics {focus.length ? '(' + focus.length + ')' : '· optional'}</summary>
+            <datalist id="role-options">
+              {roles.map((r) => (
+                <option key={r}>{r}</option>
+              ))}
+            </datalist>
             <div className="tight">
-              <p className="muted">
-                Selected topics become part of the target role used to generate questions.
-              </p>
+              <span className="muted">Choose a preset or type your own role.</span>
               <div className="row">
-                {topics.map((t) => (
+                {roles.map((r, i) => (
                   <button
+                    key={r}
                     type="button"
-                    key={t}
                     className="pill choice"
-                    aria-pressed={focus.includes(t)}
-                    onClick={() => {
-                      update({})
-                      setFocus(focus.includes(t) ? focus.filter((f) => f !== t) : [...focus, t])
-                    }}
+                    aria-pressed={r === config.role}
+                    onClick={() => update({ role: r })}
                   >
-                    {t}
+                    {['Backend', 'Full stack', 'Infrastructure', 'Data'][i]}
                   </button>
                 ))}
               </div>
             </div>
-          </details>
-          <fieldset className="tight">
-            <legend>Interview mode</legend>
+            <fieldset className="tight">
+              <legend>Seniority & difficulty</legend>
+              <div className="segments">
+                {levels.map((l) => (
+                  <button
+                    key={l}
+                    type="button"
+                    onClick={() => update({ difficulty: l })}
+                    aria-pressed={config.difficulty === l}
+                  >
+                    {l}
+                  </button>
+                ))}
+              </div>
+            </fieldset>
+          </div>
+          <div className="setup-group">
+            <div className="group-title">
+              <span>02</span>
+              <h2>Question set</h2>
+            </div>
+            <div className="cols">
+              <label className="field">
+                Programming language
+                <select
+                  value={config.primaryLanguage}
+                  onChange={(e) => update({ primaryLanguage: languages[e.target.selectedIndex] })}
+                >
+                  {languages.map((l) => (
+                    <option key={l}>{l}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="field">
+                <span>Questions · {config.questionCount}</span>
+                <input
+                  type="range"
+                  min="3"
+                  max="10"
+                  value={config.questionCount}
+                  onChange={(e) => update({ questionCount: Number(e.target.value) })}
+                />
+              </label>
+            </div>
+            <details>
+              <summary>
+                <Layers3 />
+                Focus topics {focus.length ? '(' + focus.length + ')' : '· optional'}
+              </summary>
+              <div className="tight">
+                <p className="muted">
+                  Selected topics become part of the target role used to generate questions.
+                </p>
+                <div className="row">
+                  {topics.map((t) => (
+                    <button
+                      type="button"
+                      key={t}
+                      className="pill choice"
+                      aria-pressed={focus.includes(t)}
+                      onClick={() => {
+                        update({})
+                        setFocus(focus.includes(t) ? focus.filter((f) => f !== t) : [...focus, t])
+                      }}
+                    >
+                      {t}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </details>
+          </div>
+          <fieldset className="tight setup-group">
+            <legend>
+              <span className="group-title">
+                <span>03</span>Interview mode
+              </span>
+            </legend>
             <div className="segments">
               <button
                 type="button"
@@ -189,6 +217,13 @@ export function InterviewConsole({
                 Voice
               </button>
             </div>
+            {supported && (
+              <p className="muted">
+                {config.mode === 'voice'
+                  ? 'Speak naturally and review the live transcript. You can switch to text at any time.'
+                  : 'Type your reasoning or include code. Responses are evaluated as text.'}
+              </p>
+            )}
             {!supported && (
               <p className="muted">
                 Speech recognition is unavailable in this browser. Text mode is ready.
@@ -196,14 +231,49 @@ export function InterviewConsole({
             )}
           </fieldset>
         </section>
-        <aside className="panel stack">
-          <span className="eyebrow">Session overview</span>
+        <aside className="panel stack session-overview">
+          <div className="split">
+            <span className="eyebrow">Session overview</span>
+            <span className="overview-mode">
+              {config.mode === 'voice' ? (
+                <>
+                  <Mic />
+                  Voice
+                </>
+              ) : (
+                <>
+                  <Keyboard />
+                  Text
+                </>
+              )}
+            </span>
+          </div>
           <Signal />
-          <h2>{role || 'Choose a role'}</h2>
-          <p>
-            {config.difficulty} · {config.primaryLanguage} · {config.questionCount} questions ·{' '}
-            {config.mode === 'voice' ? 'Voice' : 'Text'}
-          </p>
+          <h2>{config.role.trim() || 'Choose a role'}</h2>
+          {focus.length > 0 && <p className="muted">{focus.join(' · ')}</p>}
+          <dl>
+            <div>
+              <dt>
+                <ChartNoAxesColumnIncreasing />
+                Level
+              </dt>
+              <dd>{config.difficulty}</dd>
+            </div>
+            <div>
+              <dt>
+                <CodeXml />
+                Language
+              </dt>
+              <dd>{config.primaryLanguage}</dd>
+            </div>
+            <div>
+              <dt>
+                <ListOrdered />
+                Questions
+              </dt>
+              <dd>{config.questionCount}</dd>
+            </div>
+          </dl>
           {registered && <Notice ok>Saved setup · {registered.session_id ?? registered.sessionId}</Notice>}
           {error && <Notice>{error}</Notice>}
           <Button type="submit" className="large" variant="primary">

@@ -1,30 +1,53 @@
 import { ArrowUpRight, RefreshCw } from 'lucide-react'
 import { Button, Empty, Loading, Modal, Notice } from './UI'
+import { interviewDate } from '../utils/analytics'
 import { useHistory } from '../utils/useHistory'
 import type { UserInterviewHistoryItem as Entry } from '../types/auth'
 
 export function HistoryList({ items, open }: { items: Entry[]; open: (id: string) => void }) {
   return (
-    <div>
+    <div className="history-list">
       {items.map((item) => {
-        const date = item.created_at ?? item.createdAt
-        const label =
-          item.status === 'completed' ? 'View report' : item.status === 'configured' ? 'Start' : 'Resume'
+        const date = interviewDate(item)
+        const complete = item.status === 'completed'
+        const setup = item.status === 'configured'
+        const label = complete ? 'View report' : setup ? 'Start' : 'Resume'
+        const score =
+          complete && typeof item.score === 'number' && item.score >= 0 && item.score <= 100
+            ? item.score
+            : null
         return (
           <button key={item.session_id} className="history-item" onClick={() => open(item.session_id)}>
-            <div>
+            <span className="history-role">
               <strong>{item.config.role}</strong>
-              <p className="muted">
-                {date && new Date(date).toLocaleDateString()} · {item.config.difficulty} ·{' '}
-                {item.config.primary_language ?? item.config.primaryLanguage} ·{' '}
-                {item.status.replace('_', ' ')}
-              </p>
-            </div>
-            <span className="row">
-              {item.score != null && <strong>{item.score}/100</strong>}
-              <span className="link">
-                {label} <ArrowUpRight />
+              <span>
+                {[item.config.difficulty, item.config.primary_language ?? item.config.primaryLanguage]
+                  .filter(Boolean)
+                  .join(' · ')}
               </span>
+            </span>
+            <span className="history-date" title="Session created">
+              {date?.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) ??
+                'Date unavailable'}
+            </span>
+            <span className={'history-status ' + item.status}>
+              <span className="dot" />
+              {complete ? 'Completed' : setup ? 'Configured' : 'In progress'}
+            </span>
+            <span className="history-score">
+              {score !== null ? (
+                <>
+                  {score}
+                  <small>/100</small>
+                </>
+              ) : complete ? (
+                'Unscored'
+              ) : (
+                '—'
+              )}
+            </span>
+            <span className="history-action">
+              {label} <ArrowUpRight />
             </span>
           </button>
         )

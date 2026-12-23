@@ -1,5 +1,5 @@
 import {
-  useEffect,
+  useLayoutEffect,
   useId,
   useRef,
   useState,
@@ -7,6 +7,7 @@ import {
   type ReactNode,
   type InputHTMLAttributes,
 } from 'react'
+import { motionAllowed } from '../utils/motion'
 import { AlertCircle, CheckCircle2, Eye, EyeOff, LoaderCircle, Moon, Sun, X } from 'lucide-react'
 
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
@@ -65,7 +66,13 @@ export function Brand({ onClick }: { onClick: () => void }) {
 export function ThemeButton({ theme, onClick }: { theme?: string; onClick?: () => void }) {
   const label = theme === 'dark' ? 'Use light theme' : 'Use dark theme'
   return (
-    <Button className="icon" variant="quiet" onClick={onClick} aria-label={label} title={label}>
+    <Button
+      className="icon theme-toggle"
+      variant="quiet"
+      onClick={onClick}
+      aria-label={label}
+      title={label}
+    >
       {theme === 'dark' ? <Sun /> : <Moon />}
     </Button>
   )
@@ -95,11 +102,27 @@ export function Modal({
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   const id = useId()
-  useEffect(() => {
+  useLayoutEffect(() => {
     const dialog = ref.current!
     dialog.showModal()
+    // Close while the element is still connected so the browser restores focus.
     return () => dialog.close()
   }, [])
+
+  function dismiss() {
+    const dialog = ref.current
+    if (busy || !dialog || dialog.hasAttribute('data-dismissing')) return
+    if (!motionAllowed() || document.hidden || !dialog.getAnimations) return onClose()
+    // Only user dismissal fades out. Success, launch, and navigation stay immediate.
+    dialog.setAttribute('data-dismissing', '')
+    const exit = dialog.getAnimations().find((a) => 'animationName' in a && a.animationName === 'sheet-out')
+    if (!exit || exit.playState === 'paused') return onClose()
+    dialog.querySelector<HTMLElement>('.sheet-inner')?.setAttribute('inert', '')
+    const finish = () => {
+      if (dialog.open && dialog.isConnected) onClose()
+    }
+    void exit.finished.then(finish, finish)
+  }
   return (
     <dialog
       ref={ref}
@@ -107,16 +130,16 @@ export function Modal({
       className={wide ? 'sheet wide' : 'sheet'}
       onCancel={(e) => {
         e.preventDefault()
-        if (!busy) onClose()
+        dismiss()
       }}
       onClick={(e) => {
-        if (e.target === e.currentTarget && !busy) onClose()
+        if (e.target === e.currentTarget) dismiss()
       }}
     >
       <div className="sheet-inner stack">
         <div className="split">
           <h2 id={id}>{title}</h2>
-          <Button variant="quiet" className="icon" aria-label="Close" disabled={busy} onClick={onClose}>
+          <Button variant="quiet" className="icon" aria-label="Close" disabled={busy} onClick={dismiss}>
             <X />
           </Button>
         </div>
@@ -165,7 +188,9 @@ export function Meter({ value, max = 100, label }: { value: number; max?: number
       aria-valuemin={0}
       aria-valuemax={max}
     >
-      <span style={{ width: Math.min(100, Math.max(0, (value / max) * 100)) + '%' }} />
+      <span
+        style={{ transform: 'scaleX(' + (max > 0 ? Math.min(1, Math.max(0, value / max)) : 0) + ')' }}
+      />
     </div>
   )
 }

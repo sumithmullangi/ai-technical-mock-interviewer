@@ -1,6 +1,7 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { AuthProvider } from './context/AuthContext'
 import { useAuth } from './context/useAuth'
+import { motionAllowed, revealPage } from './utils/motion'
 import { apiFetch } from './utils/api'
 import { loadSession, problem } from './utils/interviews'
 import type { ConfiguredSession, HealthStatus, StartedSessionData } from './types'
@@ -82,8 +83,10 @@ function AppContent() {
   const [health, setHealth] = useState<HealthStatus>({ status: 'loading' })
   const account = user?.id
   const previousAccount = useRef(account)
-  useEffect(() => {
+  useLayoutEffect(() => {
     const root = document.documentElement
+    const animate = root.classList.contains('light') !== (theme === 'light') && motionAllowed()
+    if (animate) root.dataset.themeShift = ''
     root.classList.toggle('light', theme === 'light')
     root.classList.toggle('dark', theme === 'dark')
     root.style.colorScheme = theme
@@ -91,6 +94,15 @@ function AppContent() {
       localStorage.setItem('theme', theme)
     } catch {
       /* theme remains active */
+    }
+    if (!animate) return
+    const clear = () => {
+      delete root.dataset.themeShift
+    }
+    const timer = window.setTimeout(clear, 250)
+    return () => {
+      window.clearTimeout(timer)
+      clear()
     }
   }, [theme])
   const toggle = () => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))
@@ -104,14 +116,17 @@ function AppContent() {
       setHealth({ status: 'error' })
     }
   }, [])
-  function routeTo(path: string, replace = false) {
+  function routeTo(path: string, replace = false, animate = false) {
     window.history[replace ? 'replaceState' : 'pushState']({ from: tab }, '', path)
-    setRoute(readRoute())
+    const nextRoute = readRoute()
+    if (animate) revealPage(() => setRoute(nextRoute))
+    else setRoute(nextRoute)
     setResumeError('')
   }
   function go(next: NavTab) {
     setSession(undefined)
-    routeTo(paths[next], !!id || !!auth || historyOpen)
+    const replace = !!id || !!auth || historyOpen
+    routeTo(paths[next], replace, !replace && !expired && tab !== next)
     window.scrollTo(0, 0)
   }
   function openAuth(mode: AuthMode) {
@@ -221,6 +236,7 @@ function AppContent() {
               {...common}
               onNavigateTab={go}
               onEndSession={() => go('dashboard')}
+              onResumeSession={resume}
               onReload={() => resume(session.session_id)}
               blocked={!!showAuth}
             />

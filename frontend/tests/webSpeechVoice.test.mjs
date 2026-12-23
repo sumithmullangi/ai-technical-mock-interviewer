@@ -583,3 +583,53 @@ test('Cumulative recognition events do not repeat an earlier sentence', async ()
   assert.equal(session.getCandidateAccumulatedSpeech(), 'First sentence. Second sentence.')
   session.cleanup()
 })
+
+test('Speech support requires callable APIs and falls back to a working vendor constructor', () => {
+  const env = createMockWindowEnvironment()
+  setMockGlobals(env)
+  global.window.SpeechRecognition = undefined
+  assert.equal(checkSpeechCapabilities().recognitionEngine, 'webkitSpeechRecognition')
+  global.window.webkitSpeechRecognition = null
+  global.window.speechSynthesis = {}
+  assert.equal(checkSpeechCapabilities().hasSpeechRecognition, false)
+  assert.equal(checkSpeechCapabilities().hasSpeechSynthesis, false)
+})
+
+test('Recognition startup failure leaves the user in an error state', async () => {
+  const env = createMockWindowEnvironment()
+  setMockGlobals(env)
+  global.window.webkitSpeechRecognition.prototype.start = () => {
+    throw new Error('Microphone startup failed')
+  }
+  let state
+  let message
+  const session = new WebSpeechVoiceSession('start-error', 1, 'Prompt', 'Topic', {
+    onStatusChange: (value) => { state = value },
+    onTranscriptUpdate: () => {},
+    onError: (value) => { message = value },
+  })
+  await session.start(true)
+  assert.equal(state, 'error')
+  assert.match(message, /startup failed/)
+  assert.equal(env.getRecognitionInstance().aborted, true)
+  session.cleanup()
+})
+
+test('Terminal recognition errors cannot silently restart capture', async () => {
+  const env = createMockWindowEnvironment()
+  setMockGlobals(env)
+  let state
+  const session = new WebSpeechVoiceSession('capture-error', 1, 'Prompt', 'Topic', {
+    onStatusChange: (value) => { state = value },
+    onTranscriptUpdate: () => {},
+    onError: () => {},
+  })
+  await session.start(true)
+  const recognition = env.getRecognitionInstance()
+  recognition.onerror({ error: 'audio-capture' })
+  recognition.stop()
+  await new Promise((resolve) => setTimeout(resolve, 300))
+  assert.equal(state, 'error')
+  assert.equal(recognition.started, false)
+  session.cleanup()
+})

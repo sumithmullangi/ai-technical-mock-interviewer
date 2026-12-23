@@ -10,7 +10,12 @@ import type {
 import { interview, problem } from './interviews'
 import { needsFollowUp } from './analytics'
 
-interface Turn {
+// Only the follow-up request generates a new prompt. Advancing can load a saved question.
+const followUpPending = 'Preparing a follow-up…'
+
+export interface Turn {
+  question: number
+  followUp?: number
   prompt: string
   answer: string
   feedback?: string
@@ -31,15 +36,21 @@ export function useInterview(session: StartedSessionData) {
   const [turns, setTurns] = useState<Turn[]>(() => {
     const initial: Turn[] = []
     if (session.savedAnswer?.answer_text)
-      initial.push({ prompt: primary, answer: session.savedAnswer.answer_text })
+      initial.push({ question: n, prompt: primary, answer: session.savedAnswer.answer_text })
     for (const f of session.followUps ?? []) {
       const answer = f.candidate_answer ?? f.candidateAnswer
-      if (answer) initial.push({ prompt: f.question_text ?? f.questionText!, answer })
+      if (answer)
+        initial.push({
+          question: n,
+          followUp: f.follow_up_number ?? f.followUpNumber,
+          prompt: f.question_text ?? f.questionText!,
+          answer,
+        })
     }
     return initial
   })
   const [saved, setSaved] = useState(!!session.savedAnswer && !follow)
-  const [complete, setComplete] = useState(false)
+  const [completion, setCompletion] = useState<SessionAdvanceResponse>()
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -70,7 +81,7 @@ export function useInterview(session: StartedSessionData) {
       signal,
     )
     if (result.status === 'completed' || result.is_completed || result.isCompleted) {
-      setComplete(true)
+      setCompletion(result)
       return
     }
     const next = result.current_question ?? result.currentQuestion
@@ -93,7 +104,10 @@ export function useInterview(session: StartedSessionData) {
           { answer_text: answer },
           signal,
         )
-        setTurns((prev) => [...prev, { prompt, answer }])
+        setTurns((prev) => [
+          ...prev,
+          { question: n, followUp: follow.follow_up_number ?? follow.followUpNumber, prompt, answer },
+        ])
         setSaved(true)
         setDraft('')
       } else {
@@ -123,10 +137,10 @@ export function useInterview(session: StartedSessionData) {
             'Your answer is saved. Evaluation is unavailable for this turn. You can continue without a score.',
           )
         }
-        setTurns((prev) => [...prev, { prompt, answer, feedback: evaluation?.feedback }])
+        setTurns((prev) => [...prev, { question: n, prompt, answer, feedback: evaluation?.feedback }])
         if (!evaluation) return
         if (needsFollowUp(evaluation, n, total)) {
-          setBusy('Preparing a follow-up…')
+          setBusy(followUpPending)
           try {
             const extra = await interview<FollowUpQuestionData>(
               path + '/questions/' + n + '/follow-up',
@@ -156,8 +170,10 @@ export function useInterview(session: StartedSessionData) {
     follow,
     turns,
     saved,
-    complete,
+    complete: !!completion,
+    completedAt: completion?.advanced_at ?? completion?.advancedAt,
     busy,
+    generating: busy === followUpPending,
     error,
     notice,
     draft,

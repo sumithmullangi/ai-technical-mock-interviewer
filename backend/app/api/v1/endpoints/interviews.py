@@ -31,6 +31,7 @@ from app.schemas.interview import (
     FollowUpQuestionResponse,
     InterviewConfigCreate,
     InterviewConfigResponse,
+    InterviewHistoryResponse,
     InterviewReportResponse,
     PrimaryQuestionResponse,
     QuestionReportItem,
@@ -101,6 +102,33 @@ def verify_session_access(
             )
 
 
+def _turn_query(session_id: str):
+    """Lock before reading the active turn, in the same order as advance and complete."""
+    return (
+        select(InterviewSessionModel)
+        .where(InterviewSessionModel.id == session_id)
+        .options(selectinload(InterviewSessionModel.primary_questions).load_only(
+            PrimaryQuestionModel.question_number,
+            PrimaryQuestionModel.question_text,
+            PrimaryQuestionModel.expected_concepts,
+        ))
+        .with_for_update()
+    )
+
+
+def _require_current_question(
+    session: InterviewSessionModel, number: int,
+) -> Optional[PrimaryQuestionModel]:
+    current = max(session.primary_questions, key=lambda q: q.question_number, default=None)
+    # Legacy sessions without stored questions use the same first turn as advance.
+    if number != (current.question_number if current else 1):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="The active question has changed. Reload the interview before continuing.",
+        )
+    return current
+
+
 @router.post(
     "/config",
     response_model=InterviewConfigResponse,
@@ -160,32 +188,44 @@ async def configure_interview(
 
 @router.get(
     "/history",
-    response_model=List[InterviewConfigResponse],
+    response_model=List[InterviewHistoryResponse],
     status_code=status.HTTP_200_OK,
     summary="Retrieve interview history for the authenticated user",
 )
 async def list_user_interview_history(
     db: AsyncSession = Depends(get_db),
     current_user: UserModel = Depends(get_current_user),
-) -> List[InterviewConfigResponse]:
+) -> List[InterviewHistoryResponse]:
     """Retrieves all interview sessions belonging to the authenticated user, ordered newest first."""
     stmt = (
         select(InterviewSessionModel)
-        .options(selectinload(InterviewSessionModel.report))
+        .options(
+            selectinload(InterviewSessionModel.report).load_only(InterviewReportModel.overall_score),
+            selectinload(InterviewSessionModel.answers).load_only(
+                CandidateAnswerModel.question_number, CandidateAnswerModel.submitted_at
+            ),
+        )
         .where(InterviewSessionModel.user_id == current_user.id)
         .order_by(InterviewSessionModel.created_at.desc())
     )
     result = await db.execute(stmt)
     sessions = result.scalars().all()
 
-    response_items: List[InterviewConfigResponse] = []
+    response_items: List[InterviewHistoryResponse] = []
     for s in sessions:
         score_val: Optional[int] = None
         if s.report and s.report.overall_score is not None:
             score_val = int(round(s.report.overall_score * 10))
 
+        # Count primary questions once, even for legacy sessions with multiple submissions.
+        first_attempt: Dict[int, datetime] = {}
+        for answer in s.answers:
+            number = answer.question_number
+            if number not in first_attempt or answer.submitted_at < first_attempt[number]:
+                first_attempt[number] = answer.submitted_at
+
         response_items.append(
-            InterviewConfigResponse(
+            InterviewHistoryResponse(
                 status=s.status,
                 session_id=s.id,
                 user_id=s.user_id,
@@ -196,6 +236,7 @@ async def list_user_interview_history(
                     question_count=s.question_count,
                 ),
                 score=score_val,
+                primary_answer_times=[first_attempt[n] for n in sorted(first_attempt)],
                 message="Interview session retrieved from history.",
                 created_at=s.created_at,
             )
@@ -322,6 +363,12 @@ async def start_interview_session(
             detail=f"Unexpected error during question generation: {type(exc).__name__}",
         ) from exc
 
+    # Model output describes the problem. Session state determines its position and level.
+    first_question = first_question.model_copy(update={
+        "question_number": 1,
+        "difficulty": SeniorityLevel(session_record.difficulty),
+    })
+
     # Persist Question 1 to primary_questions table
     pq_record = PrimaryQuestionModel(
         id=f"pq-{uuid.uuid4().hex[:12]}",
@@ -383,7 +430,7 @@ async def submit_candidate_answer(
     - 422: Question number out of bounds or empty/whitespace answer text.
     - Transactional: Rolls back on DB failure; does not execute candidate code or advance question.
     """
-    stmt = select(InterviewSessionModel).where(InterviewSessionModel.id == session_id)
+    stmt = _turn_query(session_id)
     result = await db.execute(stmt)
     session_record = result.scalar_one_or_none()
 
@@ -412,6 +459,8 @@ async def submit_candidate_answer(
                 f"This session contains {session_record.question_count} questions."
             ),
         )
+
+    _require_current_question(session_record, request.question_number)
 
     # Check if an answer was already submitted for this question
     existing_stmt = (
@@ -532,7 +581,7 @@ async def evaluate_persisted_answer(
         )
 
     # 1. Verify session exists
-    session_stmt = select(InterviewSessionModel).where(InterviewSessionModel.id == session_id)
+    session_stmt = _turn_query(session_id)
     session_result = await db.execute(session_stmt)
     session_record = session_result.scalar_one_or_none()
     if session_record is None:
@@ -586,26 +635,16 @@ async def evaluate_persisted_answer(
             detail=f"Candidate answer '{target_answer_id}' has already been evaluated.",
         )
 
-    # 4. Context for evaluation
-    q_text = request.question_text if request and request.question_text else None
-    concepts = request.expected_concepts if request and request.expected_concepts is not None else None
+    if session_record.status != SessionStatus.IN_PROGRESS.value:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Only an active interview can receive a new evaluation.",
+        )
 
-    if not q_text or concepts is None:
-        try:
-            pq_stmt = select(PrimaryQuestionModel).where(
-                PrimaryQuestionModel.session_id == session_id,
-                PrimaryQuestionModel.question_number == answer_record.question_number,
-            )
-            pq_res = await db.execute(pq_stmt)
-            pq_record = pq_res.scalar_one_or_none()
-            if pq_record:
-                if not q_text and pq_record.question_text:
-                    q_text = pq_record.question_text
-                if concepts is None and pq_record.expected_concepts:
-                    concepts = pq_record.expected_concepts
-        except Exception:
-            pass
-
+    # 4. Saved prompts take precedence over optional legacy client context.
+    current = _require_current_question(session_record, answer_record.question_number)
+    q_text = current.question_text if current else (request.question_text if request else None)
+    concepts = current.expected_concepts if current else (request.expected_concepts if request else None)
     if not q_text:
         q_text = (
             f"Technical interview problem for {session_record.role} ({session_record.difficulty}) "
@@ -746,11 +785,7 @@ async def request_follow_up_question(
     target_q_num = question_number or (request.primary_question_number if request else 1) or 1
 
     # 1. Fetch session with FOR UPDATE to serialize concurrent follow-up requests
-    session_stmt = (
-        select(InterviewSessionModel)
-        .where(InterviewSessionModel.id == session_id)
-        .with_for_update()
-    )
+    session_stmt = _turn_query(session_id)
     session_result = await db.execute(session_stmt)
     session_record = session_result.scalar_one_or_none()
     if session_record is None:
@@ -779,6 +814,8 @@ async def request_follow_up_question(
             ),
         )
 
+    current = _require_current_question(session_record, target_q_num)
+
     # 2. Verify primary answer exists
     ans_stmt = (
         select(CandidateAnswerModel)
@@ -801,14 +838,12 @@ async def request_follow_up_question(
     eval_result = await db.execute(eval_stmt)
     eval_record = eval_result.scalar_one_or_none()
 
-    eval_feedback = (
-        (request.evaluation_feedback if request and request.evaluation_feedback else None)
-        or (eval_record.feedback if eval_record else None)
-    )
-    missing_concepts = (
-        (request.missing_concepts if request and request.missing_concepts else None)
-        or (eval_record.missing_concepts if eval_record else [])
-    )
+    if eval_record is not None:
+        eval_feedback = eval_record.feedback
+        missing_concepts = eval_record.missing_concepts or []
+    else:
+        eval_feedback = request.evaluation_feedback if request else None
+        missing_concepts = (request.missing_concepts or []) if request else []
 
     # 3. Check existing follow-ups for this primary question
     fu_stmt = (
@@ -845,7 +880,8 @@ async def request_follow_up_question(
         candidate_text_context = primary_answer.answer_text
 
     primary_q_text = (
-        (request.question_text if request and request.question_text else None)
+        (current.question_text if current else None)
+        or (request.question_text if request and request.question_text else None)
         or f"Technical problem for {session_record.role} in {session_record.primary_language}."
     )
 
@@ -952,7 +988,7 @@ async def submit_follow_up_answer(
     current_user: Optional[UserModel] = Depends(get_optional_current_user),
 ) -> FollowUpAnswerResponse:
     """Submits and persists a candidate's answer for an adaptive follow-up question."""
-    session_stmt = select(InterviewSessionModel).where(InterviewSessionModel.id == session_id)
+    session_stmt = _turn_query(session_id)
     session_result = await db.execute(session_stmt)
     session_record = session_result.scalar_one_or_none()
     if session_record is None:
@@ -984,6 +1020,7 @@ async def submit_follow_up_answer(
             detail=f"Follow-up question '{follow_up_id}' does not belong to session '{session_id}'.",
         )
 
+    _require_current_question(session_record, fu_record.primary_question_number)
     fu_record.candidate_answer = request.answer_text
     fu_record.answered_at = datetime.now(timezone.utc)
 
@@ -1238,6 +1275,12 @@ async def advance_interview_question(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Unexpected error during next question generation: {type(exc).__name__}",
         ) from exc
+
+    # Model output describes the problem. Session state determines its position and level.
+    next_question = next_question.model_copy(update={
+        "question_number": next_q_num,
+        "difficulty": SeniorityLevel(session_record.difficulty),
+    })
 
     # 7. Persist next primary question
     new_pq = PrimaryQuestionModel(
@@ -1521,7 +1564,12 @@ async def get_or_generate_interview_report(
     - Never fabricates answers, scores, or absent feedback.
     """
     # 1. Fetch and validate session existence and completed status
-    session_stmt = select(InterviewSessionModel).where(InterviewSessionModel.id == session_id)
+    # Concurrent first reads must share one persisted result, including its narrative.
+    session_stmt = (
+        select(InterviewSessionModel)
+        .where(InterviewSessionModel.id == session_id)
+        .with_for_update()
+    )
     session_res = await db.execute(session_stmt)
     session_record = session_res.scalar_one_or_none()
     if session_record is None:
@@ -1611,8 +1659,14 @@ async def get_or_generate_interview_report(
     follow_ups = fu_res.scalars().all()
 
     # Index by question number / answer id
-    answers_by_q = {a.question_number: a for a in answers}
+    # Pick one submission per primary question for both drill-down and scoring.
+    # Prefer the most recent evaluated submission over an unevaluated retry.
     evals_by_answer_id = {e.answer_id: e for e in evaluations}
+    answers_by_q = {
+        a.question_number: a
+        for a in sorted(answers, key=lambda a: (a.id in evals_by_answer_id, a.submitted_at, a.id))
+    }
+    answers = list(answers_by_q.values())
     follow_ups_by_q = defaultdict(list)
     for fu in follow_ups:
         follow_ups_by_q[fu.primary_question_number].append(fu)

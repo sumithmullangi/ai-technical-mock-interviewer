@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useEffectEvent, useLayoutEffect, useRef } from 'react';
 
 export interface AnimatedTitleIntroProps {
   /**
@@ -20,92 +20,52 @@ export const AnimatedTitleIntro: React.FC<AnimatedTitleIntroProps> = ({
   durationMs = 2600,
   autoPlay = true,
 }) => {
-  const [phase, setPhase] = useState<'entering' | 'holding' | 'exiting' | 'finished'>('entering');
-  const [isFastExit, setIsFastExit] = useState(false);
-  const containerRef = useRef<HTMLDivElement>(null);
+  const [phase, setPhase] = useState<'playing' | 'exiting' | 'skipping' | 'finished'>('playing');
+  const containerRef = useRef<HTMLDialogElement>(null);
+  const finish = useEffectEvent(() => {
+    containerRef.current?.close();
+    setPhase('finished');
+    onComplete?.();
+  });
+  useLayoutEffect(() => {
+    const dialog = containerRef.current!;
+    dialog.showModal();
+    return () => dialog.close();
+  }, []);
 
-  // Check user preference for reduced motion
-  const prefersReducedMotion =
-    typeof window !== 'undefined' &&
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-  const triggerExit = useCallback(
-    (fast = false) => {
-      if (phase === 'exiting' || phase === 'finished') return;
-      if (fast) setIsFastExit(true);
-      setPhase('exiting');
-
-      const exitDuration = fast ? 150 : 550;
-      const timer = window.setTimeout(() => {
-        setPhase('finished');
-        if (onComplete) {
-          onComplete();
-        }
-      }, exitDuration);
-
-      return () => window.clearTimeout(timer);
-    },
-    [phase, onComplete]
-  );
-
-  const handleSkip = useCallback(() => {
-    triggerExit(true);
-  }, [triggerExit]);
-
-  // Handle keyboard 'Escape' shortcut to skip intro
+  // Schedule just the current phase, including skip and live motion preference changes.
   useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        handleSkip();
-      }
+    if (phase === 'finished') return;
+    const preference = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const simplify = () => {
+      if (preference.matches) finish();
     };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [handleSkip]);
-
-  // Manage timed progression and phases
-  useEffect(() => {
-    if (!autoPlay) return;
-
-    // If user prefers reduced motion, hold briefly (350ms) then immediately finish
-    if (prefersReducedMotion) {
-      const rmTimer = window.setTimeout(() => {
-        triggerExit(true);
-      }, 400);
-      return () => window.clearTimeout(rmTimer);
+    preference.addEventListener('change', simplify);
+    let timer: number | undefined;
+    if (phase !== 'playing') {
+      timer = window.setTimeout(() => finish(), preference.matches ? 0 : phase === 'skipping' ? 150 : 550);
+    } else if (autoPlay) {
+      timer = preference.matches
+        ? window.setTimeout(() => finish(), 400)
+        : window.setTimeout(() => setPhase('exiting'), Math.max(0, durationMs - 550));
     }
-
-    const holdTime = durationMs * 0.48; // Transition from entering to holding at ~1.25s
-    const exitStartTime = durationMs * 0.80; // Begin smooth dissolve at ~2.1s
-
-    const holdingTimer = window.setTimeout(() => {
-      setPhase('holding');
-    }, holdTime);
-
-    const exitTimer = window.setTimeout(() => {
-      triggerExit(false);
-    }, exitStartTime);
-
     return () => {
-      window.clearTimeout(holdingTimer);
-      window.clearTimeout(exitTimer);
+      window.clearTimeout(timer);
+      preference.removeEventListener('change', simplify);
     };
-  }, [autoPlay, durationMs, prefersReducedMotion, triggerExit, phase]);
+  }, [autoPlay, durationMs, phase]);
 
-  if (phase === 'finished') {
-    return null;
-  }
-
+  const handleSkip = () => setPhase('skipping');
+  if (phase === 'finished') return null;
   return (
-    <aside
+    <dialog
       ref={containerRef}
-      role="region"
+      onCancel={(event) => { event.preventDefault(); handleSkip(); }}
       aria-label="MockInterview Editorial Introduction"
       aria-live="polite"
-      className={`fixed inset-0 z-[9999] flex flex-col items-center justify-center overflow-hidden select-none bg-[#F8F6F1] text-[#111111] p-6 transition-all ${
-        phase === 'exiting'
-          ? isFastExit
+      className={`intro-replay fixed inset-0 z-[9999] flex flex-col items-center justify-center overflow-hidden select-none bg-[#F8F6F1] text-[#111111] p-6 transition-[opacity,scale] ${
+        phase !== 'playing'
+          ? phase === 'skipping'
             ? 'opacity-0 duration-150 pointer-events-none'
             : 'opacity-0 scale-[1.015] duration-550 ease-[cubic-bezier(0.4,0,0.2,1)] pointer-events-none'
           : 'opacity-100 scale-100 duration-500'
@@ -145,7 +105,7 @@ export const AnimatedTitleIntro: React.FC<AnimatedTitleIntroProps> = ({
       </div>
 
       {/* Centerpiece: Clean Two-Line Stacked Wordmark in Oversized Black Lettering on Warm Ivory */}
-      <main className="relative z-10 m-auto flex flex-col items-center justify-center w-full max-w-5xl px-4 overflow-hidden select-none">
+      <div className="relative z-10 m-auto flex flex-col items-center justify-center w-full max-w-5xl px-4 overflow-hidden select-none">
         <div className="flex flex-col items-center justify-center text-center w-full overflow-visible select-none leading-[0.90] sm:leading-[0.88]">
           {/* First Line: MOCK */}
           <div className="relative w-full flex items-center justify-center overflow-visible py-0.5 sm:py-1">
@@ -275,7 +235,7 @@ export const AnimatedTitleIntro: React.FC<AnimatedTitleIntroProps> = ({
             <span>Edition 2026</span>
           </div>
         </div>
-      </main>
-    </aside>
+      </div>
+    </dialog>
   );
 };

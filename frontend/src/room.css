@@ -1,0 +1,1534 @@
+/* Active session */
+.workspace {
+  --gutter: clamp(22px, 2.55vw, 40px);
+  --desk-height: clamp(510px, calc(100svh - 255px), 810px);
+  min-height: 100svh;
+  background: radial-gradient(ellipse 56% 430px at 18% 25%, var(--tint), transparent 90%), var(--bg);
+}
+.room-frame {
+  width: min(92%, 1376px);
+  margin-inline: auto;
+}
+.room-header {
+  background: var(--bg);
+  border-bottom: 1px solid var(--line);
+}
+.room-header .room-frame {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  min-height: 76px;
+  padding-block: 12px;
+}
+.role-context {
+  display: grid;
+  min-width: 0;
+  padding-inline-start: 22px;
+  border-inline-start: 1px solid var(--line);
+}
+.role-context strong {
+  font-size: 14px;
+  letter-spacing: -0.012em;
+  font-weight: 540;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.role-context span {
+  font-size: 12px;
+  color: var(--muted);
+}
+.session-status,
+.connection,
+.session-controls,
+.stage-heading,
+.audio-actions,
+.interviewer-name,
+.stage-status,
+.problem-meta,
+.problem-meta > *,
+.editor-bar,
+.editor-bar label,
+.editor-meta,
+.editor-meta button,
+.input-modes,
+.input-modes button,
+.saved-head,
+.key-hint {
+  display: flex;
+  align-items: center;
+}
+.session-status {
+  margin-left: auto;
+  gap: 20px;
+  flex-shrink: 0;
+}
+.connection {
+  font-size: 13px;
+  color: var(--soft);
+  gap: 8px;
+}
+.online .dot {
+  color: var(--ok);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--ok) 9%, transparent);
+}
+.offline {
+  color: var(--bad);
+}
+.elapsed {
+  gap: 7px;
+  font: 14px var(--mono);
+  flex-wrap: nowrap;
+}
+.elapsed svg {
+  color: var(--soft);
+  width: 16px;
+}
+.session-controls {
+  gap: 3px;
+  border-left: 1px solid var(--line);
+  padding-left: 15px;
+}
+.session-controls .end-session {
+  margin-left: 9px;
+  white-space: nowrap;
+  font-size: 13px;
+  min-height: 38px;
+  padding: 9px 14px;
+}
+.end-session .lucide {
+  width: 16px;
+}
+.session-controls .end-session:hover:enabled {
+  color: var(--bad);
+  border-color: var(--bad);
+}
+.session-id {
+  overflow-wrap: anywhere;
+  font-family: var(--mono);
+}
+.room-body {
+  padding-bottom: 40px;
+  animation: arrive var(--motion-enter) var(--ease-enter);
+}
+.room-body > .notice {
+  margin-bottom: 16px;
+}
+.question-route {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: clamp(23px, 4.1vh, 45px) 1px;
+  font-size: 14px;
+  line-height: 1.4;
+}
+.question-route strong {
+  font-weight: 570;
+  letter-spacing: -0.01em;
+}
+.question-track {
+  display: flex;
+  flex: 1;
+  gap: 6px;
+}
+.question-track span {
+  flex: 1;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--line);
+  transition:
+    background-color var(--motion-enter),
+    box-shadow var(--motion-ui);
+}
+.question-track .done {
+  background: color-mix(in srgb, var(--accent) 54%, var(--bg));
+}
+.question-track .current {
+  background: var(--gold);
+  box-shadow: 0 0 12px #ffad3229;
+}
+.progress-count,
+.follow-progress {
+  color: var(--soft);
+  font-size: 13px;
+}
+.progress-count b {
+  color: var(--muted);
+  padding-inline: 4px;
+}
+.follow-progress {
+  color: var(--accent);
+  font-weight: 550;
+}
+.interview-desk {
+  display: grid;
+  grid-template-columns: minmax(0, 0.93fr) minmax(0, 1.07fr);
+  min-height: var(--desk-height);
+  border-radius: 20px;
+  border: 1px solid var(--stroke);
+  overflow: clip;
+  box-shadow: 0 18px 60px #00000012;
+  background: var(--surface);
+}
+.interviewer-side,
+.response-side {
+  min-width: 0;
+}
+.interviewer-side {
+  background: linear-gradient(170deg, var(--tint), transparent 44%);
+  padding-bottom: var(--gutter);
+}
+.interviewer-stage {
+  padding-top: clamp(20px, 2vw, 32px);
+}
+.stage-heading {
+  justify-content: space-between;
+  padding-inline: var(--gutter);
+  gap: 10px;
+}
+.interviewer-name {
+  gap: 12px;
+}
+.interviewer-name > div {
+  min-width: 0;
+}
+.interviewer-name strong {
+  font-weight: 560;
+  letter-spacing: -0.025em;
+  font-size: 16px;
+}
+.interviewer-badge {
+  width: 42px;
+  height: 42px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 13px;
+  background: var(--tint);
+  border: 1px solid color-mix(in srgb, var(--accent) 27%, transparent);
+  box-shadow: inset 0 1px #ffbe601a;
+}
+.interviewer-badge .mark {
+  width: 25px;
+  margin: 0;
+}
+.stage-status {
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 450;
+  color: var(--soft);
+  line-height: 1.55;
+  transition: color 0.18s;
+}
+.stage-status .dot {
+  width: 6px;
+  height: 6px;
+}
+.stage-status .lucide {
+  width: 14px;
+  height: 14px;
+  stroke-width: 2;
+}
+.interviewer-stage:is([data-state='processing'], [data-state='connecting']) .stage-status svg {
+  animation: rotate 1.4s linear infinite;
+}
+.interviewer-stage:is([data-state='processing'], [data-state='speaking']) .stage-status {
+  color: var(--accent);
+}
+.interviewer-stage[data-state='failed'] .stage-status {
+  color: var(--bad);
+}
+.interviewer-stage:is([data-state='candidate'], [data-state='listening'], [data-state='saved'])
+  .stage-status {
+  color: var(--ok);
+}
+.interviewer-stage:is([data-state='candidate'], [data-state='listening']) .interviewer-badge {
+  box-shadow: 0 0 0 4px var(--tint);
+}
+.interviewer-badge {
+  transition:
+    box-shadow var(--motion-ui),
+    background-color var(--motion-ui),
+    border-color var(--motion-ui);
+}
+.interviewer-stage[data-state='speaking'] .interviewer-badge {
+  background: var(--gold);
+  box-shadow: 0 0 20px #ffb44a29;
+}
+.interviewer-stage[data-state='speaking'] .mark {
+  color: #321f00;
+}
+.interviewer-name {
+  min-width: 0;
+}
+.stage-heading {
+  min-height: 48px;
+}
+.audio-actions {
+  gap: 7px;
+  flex: none;
+}
+.audio-actions .btn {
+  background: var(--tint);
+  border-color: color-mix(in srgb, var(--accent) 23%, transparent);
+  color: var(--accent);
+  font-size: 13px;
+  white-space: nowrap;
+  min-height: 40px;
+  padding: 8px 12px;
+}
+.audio-actions .toggle-mic {
+  background: var(--surface);
+  border-color: var(--stroke);
+  color: var(--soft);
+}
+.audio-actions .btn:hover:enabled {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--tint);
+}
+.audio-actions .toggle-mic[data-muted='true'] {
+  background: var(--ink);
+  color: var(--bg);
+}
+.audio-actions svg {
+  width: 16px;
+}
+.play-question kbd {
+  font: 11px var(--mono);
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  padding: 1px 3px;
+  margin-left: 4px;
+}
+.play-question[aria-keyshortcuts] svg {
+  fill: currentColor;
+  width: 12px;
+}
+.voice-display {
+  display: grid;
+  place-items: center;
+  position: relative;
+  isolation: isolate;
+  margin: clamp(15px, 2.8vh, 32px) 0;
+  height: clamp(130px, min(21svh, 14vw), 240px);
+  overflow: hidden;
+}
+.voice-display::before,
+.voice-display::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+.voice-display::before {
+  background: radial-gradient(#ffbf7040 0.74px, transparent 0.96px) center / 14px 14px;
+  mask-image: radial-gradient(ellipse, black 12%, transparent 74%);
+}
+.voice-display::after {
+  background: radial-gradient(ellipse closest-side, #ffab3729, transparent);
+  transition: opacity 0.28s;
+}
+.room-wave {
+  width: 96%;
+  height: 94%;
+  mask-image: linear-gradient(90deg, transparent, black 13% 87%, transparent);
+  min-height: 0;
+  transition: opacity 0.3s;
+}
+.trace-front,
+.trace-back {
+  transform-origin: center;
+  transition:
+    transform var(--motion-enter) var(--ease-enter),
+    opacity var(--motion-ui);
+}
+/* Geometry stays mounted. The outer ribbons change shape with the turn,
+   and the two inner groups have independent phrasing during speech. */
+.stage-indicator {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  animation: status-in var(--motion-ui) var(--ease-enter);
+}
+@keyframes status-in {
+  from {
+    opacity: 0.25;
+    scale: 0.72;
+  }
+}
+.interviewer-stage {
+  --front: 1, 0.66;
+  --back: 0.84, 0.46;
+  --wave-light: 0.56;
+}
+.trace-front {
+  transform: scale(var(--front));
+}
+.trace-back {
+  transform: scale(var(--back));
+  opacity: var(--echo, 0.6);
+}
+.trace-front > use,
+.trace-back > g > use {
+  transform-origin: center;
+  transform-box: view-box;
+}
+.voice-display::after {
+  opacity: var(--wave-light);
+}
+.interviewer-stage:is([data-state='paused'], [data-state='saved'], [data-state='failed']) {
+  --front: 0.96, 0.25;
+  --back: 0.82, 0.2;
+  --wave-light: 0.15;
+}
+.interviewer-stage:is([data-state='paused'], [data-state='saved'], [data-state='failed']) .room-wave {
+  opacity: 0.5;
+}
+.interviewer-stage[data-state='failed'] .interviewer-badge {
+  background: color-mix(in srgb, var(--bad) 10%, transparent);
+  border-color: color-mix(in srgb, var(--bad) 40%, transparent);
+}
+.interviewer-stage[data-state='failed'] .mark {
+  color: var(--bad);
+}
+.interviewer-stage[data-state='listening'] {
+  --front: 1, 0.46;
+  --back: 0.88, 0.36;
+  --echo: 0.46;
+}
+.interviewer-stage[data-state='listening'] .trace-back > g > use {
+  animation: room-ready 2.4s ease-in-out alternate infinite;
+}
+.interviewer-stage[data-state='processing'] {
+  --front: 0.74, 0.23;
+  --back: 0.9, 0.27;
+  --wave-light: 0.34;
+}
+.interviewer-stage[data-state='processing'] .trace-front > use {
+  animation: room-process 1.45s var(--ease-shift) alternate infinite;
+}
+.interviewer-stage[data-state='generating'] {
+  --front: 0.82, 0.54;
+  --back: 0.74, 0.44;
+  --wave-light: 0.85;
+  --echo: 0.89;
+}
+.interviewer-stage[data-state='generating'] .stage-status {
+  color: var(--accent);
+}
+.interviewer-stage[data-state='generating'] .trace-front > use {
+  animation: room-compose 1.25s var(--ease-shift) infinite;
+}
+.interviewer-stage[data-state='generating'] .trace-back > g > use {
+  animation: room-compose 1.25s var(--ease-shift) reverse infinite;
+}
+.interviewer-stage[data-state='interrupted'] {
+  --front: 1, 0.34;
+  --back: 0.9, 0.25;
+  --wave-light: 0.3;
+}
+.interviewer-stage[data-state='interrupted'] .stage-status {
+  color: var(--accent);
+}
+.interviewer-stage[data-state='interrupted'] .room-wave {
+  animation: room-cut var(--motion-enter) var(--ease-enter);
+}
+.interviewer-stage[data-state='speaking'] {
+  --front: 1, 1;
+  --back: 0.92, 0.8;
+  --wave-light: 1;
+  --echo: 0.71;
+}
+.interviewer-stage[data-state='speaking'] .trace-front > use {
+  animation: room-phrase 1.84s ease-in-out infinite;
+}
+.interviewer-stage[data-state='speaking'] .trace-back > g > use {
+  animation: room-phrase 2.26s ease-in-out reverse infinite;
+}
+/* Candidate motion is triggered by interim text, never a simulated sound level. */
+.interviewer-stage[data-state='candidate'] {
+  --front: 0.81, 0.68;
+  --back: 0.94, 0.92;
+  --wave-light: 0.8;
+  --echo: 1;
+}
+.interviewer-stage[data-state='candidate'] .trace-back > g > use {
+  animation: room-reply 1.18s ease-in-out infinite;
+}
+.interviewer-stage[data-state='candidate'] .trace-front > use {
+  animation: room-reply 1.56s ease-in-out reverse infinite;
+}
+@keyframes room-ready {
+  to {
+    scale: 1 1.25;
+    opacity: 0.7;
+  }
+}
+@keyframes room-process {
+  to {
+    scale: 0.68 1.2;
+    opacity: 0.54;
+  }
+}
+@keyframes room-compose {
+  0%,
+  100% {
+    scale: 0.91 0.78;
+    translate: -3% 0;
+  }
+  50% {
+    scale: 1.06 1.05;
+    translate: 3% 0;
+  }
+}
+@keyframes room-cut {
+  from {
+    opacity: 0.42;
+    scale: 1 0.32;
+  }
+}
+@keyframes room-phrase {
+  0%,
+  100% {
+    scale: 0.98 0.78;
+  }
+  14% {
+    scale: 0.94 1;
+    translate: -1.2% 0;
+  }
+  30% {
+    scale: 1 0.66;
+  }
+  43% {
+    scale: 0.96 0.9;
+  }
+  57% {
+    scale: 1 0.73;
+    translate: 1.4% 0;
+  }
+  78% {
+    scale: 0.94 0.96;
+  }
+  92% {
+    scale: 0.98 0.71;
+  }
+}
+@keyframes room-reply {
+  0%,
+  100% {
+    scale: 0.94 0.65;
+  }
+  22% {
+    scale: 1 0.92;
+  }
+  37% {
+    scale: 0.91 0.67;
+  }
+  62% {
+    scale: 1.02 1;
+  }
+  82% {
+    scale: 0.98 0.76;
+  }
+}
+.light .room-wave {
+  filter: brightness(0.83) saturate(1.25);
+}
+.interviewer-stage .notice {
+  margin: 0 var(--gutter) 16px;
+}
+.problem-body {
+  padding-inline: var(--gutter);
+  animation: arrive var(--motion-ui) var(--ease-enter);
+}
+.problem-meta {
+  font-size: 13px;
+  gap: 10px 16px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+.problem-meta > * {
+  gap: 7px;
+  min-width: 0;
+  color: var(--soft);
+  overflow-wrap: anywhere;
+}
+.problem-meta svg {
+  width: 16px;
+  height: 16px;
+}
+.problem-meta span:first-of-type,
+.problem-meta strong {
+  color: var(--accent);
+  font-weight: 540;
+}
+.problem-body h1 {
+  font-size: clamp(23px, 2vw, 32px);
+  font-weight: 535;
+  line-height: 1.37;
+  letter-spacing: -0.032em;
+  text-wrap: balance;
+}
+.problem-body:has(.problem-description) h1 {
+  font-size: clamp(21px, 1.65vw, 27px);
+}
+.problem-body:has(.problem-description) .problem-meta {
+  margin-bottom: 10px;
+}
+.problem-description p,
+.turn-context p,
+.response-review p,
+.conversation p,
+.conversation h3 {
+  white-space: pre-wrap;
+  tab-size: 4;
+}
+.problem-description {
+  margin-top: 14px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+}
+.problem-description p {
+  font-size: 16px;
+  line-height: 1.72;
+  color: color-mix(in srgb, var(--ink) 38%, var(--soft));
+}
+.problem-description h2 {
+  font-weight: 600;
+  letter-spacing: -0.012em;
+  font-size: 15px;
+  line-height: 1.4;
+  margin-bottom: 6px;
+}
+.problem-example {
+  border-left: 2px solid color-mix(in srgb, var(--accent) 58%, var(--line));
+  padding: 3px 0 3px 16px;
+}
+.problem-example h2 {
+  color: var(--accent);
+  font: 540 12px var(--mono);
+  letter-spacing: 0.02em;
+}
+.problem-example p {
+  font-size: 15px;
+}
+.problem-body details {
+  border-top: 1px solid var(--line);
+  margin-top: 22px;
+}
+.problem-body details.turn-context {
+  margin: 0 0 16px;
+  border: 0;
+  border-left: 2px solid var(--stroke);
+  padding-left: 14px;
+}
+.problem-body details.turn-context summary {
+  padding: 5px 0;
+}
+.turn-context p {
+  font-size: 14px;
+  margin: 5px 0 12px;
+}
+.turn-context strong {
+  font-size: 13px;
+}
+.problem-body summary,
+.conversation summary {
+  padding: 15px 0;
+  color: var(--soft);
+  font-weight: 520;
+  font-size: 14px;
+}
+.problem-body summary:hover,
+.conversation summary:hover {
+  color: var(--ink);
+}
+.starter summary {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--ink);
+}
+.starter summary::-webkit-details-marker {
+  display: none;
+}
+.starter summary svg:first-child {
+  color: var(--accent);
+}
+.starter summary svg:last-child {
+  margin-left: auto;
+  width: 16px;
+  transition: transform 0.18s;
+}
+.starter:not([open]) summary svg:last-child {
+  transform: rotate(-90deg);
+}
+.snippet {
+  overflow: clip;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg);
+}
+.snippet-bar {
+  padding: 4px 8px 4px 16px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  color: var(--soft);
+  font: 12px var(--mono);
+  background: var(--raised);
+  border-bottom: 1px solid var(--line);
+}
+.snippet-bar .btn {
+  font:
+    500 12px Geist,
+    sans-serif;
+  min-height: 34px;
+  padding: 6px 10px;
+  background: none;
+  border-color: transparent;
+  color: var(--ink);
+}
+.snippet-bar svg {
+  width: 15px;
+  height: 15px;
+}
+.snippet pre {
+  padding: 16px;
+  border: 0;
+  border-radius: 0;
+  font: 14px/1.7 var(--mono);
+  max-height: 45svh;
+  overflow: auto;
+  text-wrap: wrap;
+}
+.snippet pre code {
+  font: inherit;
+}
+/* Response pane */
+.response-side {
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--line);
+  background: color-mix(in srgb, var(--bg) 65%, var(--surface));
+}
+.editor-bar,
+.saved-head,
+.response-footer,
+.saved-response .response-tools {
+  padding-inline: calc(var(--gutter) * 0.8);
+}
+.editor-bar,
+.saved-head {
+  min-height: 78px;
+  padding-block: 16px;
+  justify-content: space-between;
+  gap: 10px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+  flex-wrap: wrap;
+}
+.editor-bar label,
+.saved-head {
+  gap: 10px;
+  font-size: 16px;
+  letter-spacing: -0.02em;
+  font-weight: 550;
+}
+.editor-bar label svg {
+  color: var(--soft);
+}
+.input-modes {
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+}
+.input-modes button,
+.editor-meta button {
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 520;
+  padding: 7px 12px;
+  border-radius: 7px;
+  line-height: 1.25;
+  color: var(--muted);
+  transition:
+    color 0.16s,
+    background 0.16s;
+}
+.input-modes svg,
+.editor-meta svg {
+  width: 16px;
+  height: 16px;
+}
+.input-modes button:hover:enabled,
+.editor-meta button:hover:enabled {
+  color: var(--ink);
+}
+.input-modes button[aria-pressed='true'] {
+  color: var(--ink);
+  background: var(--hover);
+  box-shadow:
+    0 1px 3px #0002,
+    inset 0 0 0 1px var(--line);
+}
+.input-modes button[aria-pressed='true'] svg {
+  color: var(--accent);
+}
+.writing-area {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  transition:
+    box-shadow 0.18s,
+    background-color 0.18s;
+}
+.writing-area:has(textarea:focus) {
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--accent) 48%, transparent),
+    inset 3px 0 var(--accent);
+  background-color: color-mix(in srgb, var(--tint) 25%, transparent);
+}
+.response-side:has(textarea:focus) .editor-bar label svg {
+  color: var(--accent);
+}
+.response-side:has(textarea:focus) .key-hint kbd {
+  color: var(--ink);
+  border-color: color-mix(in srgb, var(--accent) 44%, var(--line));
+}
+.input-modes button[aria-pressed='true'] {
+  font-weight: 580;
+}
+.input-modes button:active:enabled,
+.editor-meta button:active:enabled {
+  background: var(--raised);
+}
+.writing-area textarea {
+  flex: 1 0 auto;
+  line-height: 1.72;
+  font-size: clamp(16px, 1.18vw, 18px);
+  letter-spacing: -0.008em;
+  scroll-padding-block: 1.5em;
+  color: color-mix(in srgb, var(--ink) 92%, var(--soft));
+  caret-color: var(--accent);
+  padding: 24px calc(var(--gutter) * 0.8);
+  width: 100%;
+  resize: vertical;
+  background: none;
+  outline: none;
+  border: 0;
+  border-radius: 0;
+  min-height: 200px;
+  height: 240px;
+  max-height: max(85svh, 400px);
+  tab-size: 4;
+}
+.writing-area textarea.monospaced {
+  font-family: var(--mono);
+  font-size: 15px;
+  line-height: 1.68;
+  font-variant-ligatures: none;
+  letter-spacing: 0;
+}
+.editor-meta {
+  margin-top: auto;
+  padding: 10px calc(var(--gutter) * 0.8) 13px;
+  gap: 10px;
+  justify-content: space-between;
+  color: var(--muted);
+}
+.editor-meta button {
+  margin-left: -8px;
+  padding: 8px;
+  font-size: 12px;
+}
+.editor-meta button[aria-pressed='true'] {
+  color: var(--accent);
+  background: var(--tint);
+}
+.editor-count {
+  font: 12px var(--mono);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  color: var(--soft);
+}
+.editor-count span + span::before {
+  content: '·';
+  margin-right: 8px;
+  color: var(--muted);
+}
+.editor-meta button[aria-pressed='true'] svg {
+  stroke-width: 2.1;
+}
+.writing-area textarea::placeholder {
+  font-size: 16px;
+  letter-spacing: 0;
+}
+.response-footer {
+  border-top: 1px solid var(--line);
+  padding-block: 18px 22px;
+  background: var(--surface);
+}
+.response-footer #input-help {
+  display: block;
+  color: var(--soft);
+  font-size: 13px;
+  line-height: 1.5;
+  margin-bottom: 18px;
+}
+.key-hint {
+  font-size: 12px;
+  gap: 5px;
+  color: var(--soft);
+}
+.key-hint kbd {
+  padding: 4px 7px;
+  font: 12px var(--mono);
+  transition: border-color 0.2s;
+  color: var(--soft);
+  border: 1px solid var(--stroke);
+  border-radius: 5px;
+  background: var(--raised);
+  box-shadow: 0 1px var(--stroke);
+}
+.response-tools .primary {
+  min-height: 45px;
+  padding-inline: 19px;
+  gap: 11px;
+}
+.response-tools .primary:disabled:not([aria-busy='true']) {
+  opacity: 0.68;
+}
+.saved-response {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  animation: arrive var(--motion-ui) var(--ease-enter);
+}
+.saved-head {
+  justify-content: flex-start;
+  color: var(--ok);
+}
+.response-review,
+.waiting-response {
+  padding: var(--gutter);
+  display: grid;
+  gap: 10px;
+}
+.response-review p {
+  margin-bottom: 14px;
+  line-height: 1.7;
+}
+.saved-response .response-tools {
+  margin-top: auto;
+  padding-block: 20px;
+  border-top: 1px solid var(--line);
+}
+.waiting-response {
+  color: var(--soft);
+  font-size: 15px;
+  gap: 16px;
+}
+.waiting-response .skeleton {
+  min-height: 13px;
+}
+.waiting-response .skeleton:nth-child(2) {
+  width: 90%;
+}
+.waiting-response .skeleton:last-child {
+  width: 54%;
+}
+.conversation {
+  margin-top: 14px;
+}
+.conversation summary span {
+  margin-left: 12px;
+  font-size: 13px;
+  color: var(--muted);
+  font-weight: 400;
+}
+.conversation li {
+  padding: 20px 0;
+  display: grid;
+  gap: 10px;
+  border-top: 1px solid var(--line);
+}
+.conversation strong {
+  color: var(--accent);
+  margin-right: 6px;
+}
+@media (min-width: 901px) and (max-height: 820px) {
+  .workspace {
+    --desk-height: clamp(475px, calc(100svh - 202px), 620px);
+  }
+  .room-header .room-frame {
+    min-height: 64px;
+    padding-block: 9px;
+  }
+  .question-route {
+    padding-block: 21px;
+  }
+  .voice-display {
+    height: clamp(115px, 20vh, 162px);
+    margin: 14px 0;
+  }
+  .writing-area textarea {
+    height: 185px;
+    min-height: 160px;
+  }
+  .editor-bar,
+  .saved-head {
+    min-height: 67px;
+    padding-block: 12px;
+  }
+  .response-footer {
+    padding-block: 15px;
+  }
+}
+@media (max-width: 1120px) {
+  .room-frame {
+    width: 94%;
+  }
+  .room-header .room-frame {
+    gap: 14px;
+  }
+  .role-context {
+    padding-left: 14px;
+  }
+  .session-controls {
+    padding-left: 9px;
+  }
+  .interview-desk {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .play-question span {
+    display: none;
+  }
+  .audio-actions .btn.play-question {
+    padding: 0;
+    width: 38px;
+  }
+  .response-tools .primary {
+    padding-inline: 14px;
+  }
+  .key-hint {
+    gap: 4px;
+  }
+  .key-hint span {
+    display: none;
+  }
+}
+@media (max-width: 900px) {
+  .workspace {
+    --gutter: 26px;
+  }
+  .room-body {
+    max-width: 740px;
+  }
+  .interview-desk {
+    grid-template-columns: minmax(0, 1fr);
+    min-height: auto;
+  }
+
+  .stage-heading {
+    padding-inline: var(--gutter);
+  }
+  .voice-display {
+    height: 105px;
+    margin: 6px 0;
+  }
+  .problem-meta {
+    margin-bottom: 9px;
+  }
+  .response-side {
+    border-left: 0;
+    border-top: 1px solid var(--stroke);
+  }
+  .editor-bar,
+  .saved-head {
+    min-height: 62px;
+    padding-block: 10px;
+  }
+  .writing-area textarea {
+    height: clamp(185px, 24svh, 290px);
+    min-height: 155px;
+    padding-block: 17px;
+  }
+  .response-footer {
+    padding-block: 13px 15px;
+  }
+  .response-footer #input-help {
+    margin-bottom: 12px;
+  }
+  .editor-meta {
+    padding-block: 5px;
+  }
+  .audio-actions .btn.play-question {
+    padding: 8px 12px;
+    width: auto;
+  }
+  .play-question span {
+    display: inline;
+  }
+  .room-header .brand {
+    font-size: 0;
+  }
+  .room-header .mark {
+    margin: 0;
+  }
+  .question-route {
+    gap: 14px;
+    padding-block: 22px;
+  }
+  .key-hint span {
+    display: inline;
+  }
+  .editor-count {
+    font-size: 11px;
+  }
+}
+@media (max-width: 700px) {
+  .workspace {
+    --gutter: 20px;
+  }
+  .room-frame {
+    width: calc(100% - 32px);
+  }
+  .room-header .room-frame {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 10px 12px;
+    padding: 9px 0 13px;
+  }
+  .room-header .brand {
+    font-size: 18px;
+    justify-self: start;
+  }
+  .room-header .mark {
+    margin-right: 8px;
+    width: 25px;
+  }
+  .role-context {
+    grid-area: 2/1/3/3;
+    border: 0;
+    padding-left: 0;
+  }
+  .session-controls {
+    grid-area: 1/2/2/4;
+    justify-self: end;
+    border: 0;
+    gap: 0;
+    padding: 0;
+  }
+  .session-status {
+    grid-area: 2/3;
+    gap: 14px;
+  }
+  .session-controls .end-session {
+    margin-left: 5px;
+    padding: 8px 11px;
+  }
+  .end-session .lucide {
+    display: none;
+  }
+  .elapsed {
+    font-size: 13px;
+  }
+  .connection {
+    font-size: 12px;
+  }
+  .question-route {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 10px;
+    padding: 18px 1px;
+  }
+  .question-track {
+    grid-column: 1/-1;
+    grid-row: 2;
+  }
+  .progress-count {
+    font-size: 12px;
+    justify-self: end;
+  }
+  .follow-progress {
+    grid-column: 1/-1;
+  }
+  .interview-desk {
+    border-radius: 16px;
+  }
+  .problem-body h1 {
+    font-size: 22px;
+  }
+  .problem-description p {
+    font-size: 15px;
+  }
+  .problem-description {
+    gap: 16px;
+  }
+  .problem-body:has(.problem-description) h1 {
+    font-size: 20px;
+  }
+  .snippet-bar .btn {
+    min-height: 40px;
+  }
+  .snippet pre {
+    font-size: 13px;
+    padding: 12px;
+  }
+  .editor-count span:first-child,
+  .editor-count span + span::before {
+    display: none;
+  }
+  .stage-status {
+    font-size: 12px;
+  }
+  .key-hint {
+    display: none;
+  }
+  .response-tools .primary {
+    width: 100%;
+  }
+  .editor-bar {
+    gap: 8px;
+  }
+  .editor-bar label {
+    font-size: 15px;
+    gap: 6px;
+  }
+  .editor-bar label svg {
+    display: none;
+  }
+  .input-modes button {
+    min-height: 36px;
+    padding: 7px 10px;
+  }
+  .editor-meta button {
+    min-height: 40px;
+  }
+  .writing-area textarea,
+  .writing-area textarea.monospaced {
+    font-size: 16px;
+    min-height: 140px;
+    height: clamp(150px, 18svh, 210px);
+  }
+  .response-footer #input-help {
+    font-size: 12px;
+  }
+}
+@media (max-width: 500px) {
+  .room-frame {
+    width: calc(100% - 24px);
+  }
+  .room-header .brand {
+    font-size: 0;
+  }
+  .session-controls .end-session {
+    min-height: 40px;
+  }
+  .room-header .room-frame {
+    gap: 6px 10px;
+  }
+  .elapsed svg {
+    display: none;
+  }
+  .interviewer-badge {
+    width: 35px;
+    height: 35px;
+    border-radius: 10px;
+  }
+  .interviewer-badge .mark {
+    width: 22px;
+  }
+  .interviewer-name {
+    gap: 9px;
+  }
+  .interviewer-name strong {
+    font-size: 15px;
+  }
+  .voice-display {
+    height: 80px;
+    margin: 5px 0;
+  }
+  .audio-actions .btn.play-question,
+  .audio-actions .btn.toggle-mic {
+    padding: 0;
+    width: 40px;
+    min-height: 40px;
+  }
+  .play-question span {
+    display: none;
+  }
+
+  .problem-meta {
+    font-size: 12px;
+    gap: 7px 13px;
+  }
+  .problem-body h1 {
+    font-size: clamp(19px, 5.2vw, 22px);
+  }
+  .problem-body details {
+    margin-top: 15px;
+  }
+
+  .input-modes button {
+    padding-inline: 9px;
+  }
+  .conversation summary span {
+    font-size: 11px;
+    margin-left: 6px;
+  }
+  .editor-meta span {
+    font-size: 11px;
+  }
+}
+@media (max-width: 380px) {
+  .workspace {
+    --gutter: 15px;
+  }
+  .input-modes button svg {
+    display: none;
+  }
+  .progress-count b {
+    padding-inline: 1px;
+  }
+  .question-route {
+    column-gap: 5px;
+    font-size: 13px;
+  }
+  .editor-meta button {
+    font-size: 11px;
+  }
+  .audio-actions {
+    gap: 4px;
+  }
+  .stage-heading {
+    gap: 4px;
+  }
+}
+@media (forced-colors: active) {
+  .writing-area textarea:focus {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+
+/* Keep the answer actions reachable beside long questions. */
+@media (min-width: 901px) {
+  .interviewer-side {
+    max-height: var(--desk-height);
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+    padding-bottom: 0;
+  }
+  .problem-body,
+  .response-review {
+    scrollbar-color: var(--stroke) transparent;
+    scrollbar-width: thin;
+    overflow-y: auto;
+  }
+  .problem-body {
+    padding-bottom: var(--gutter);
+    min-height: 175px;
+    scroll-padding-block: 16px;
+  }
+  .snippet pre {
+    max-height: none;
+    overflow: visible;
+  }
+  .response-review {
+    max-height: calc(var(--desk-height) - 190px);
+  }
+  .interviewer-side:has(.problem-description, details[open]) .voice-display {
+    height: clamp(70px, 10svh, 112px);
+    margin-block: 10px;
+  }
+}
+.response-review:focus-visible,
+.problem-body:focus-visible {
+  outline-offset: -3px;
+}
+@media (min-width: 901px) and (max-width: 1240px), (max-width: 600px) {
+  .audio-actions .btn.toggle-mic {
+    padding: 0;
+    width: 40px;
+    min-height: 40px;
+  }
+  .toggle-mic span {
+    display: none;
+  }
+}
+
+/* Keep playback and microphone controls close while scrolling on a phone. */
+@media (max-width: 900px) {
+  .interview-desk {
+    display: flex;
+    flex-direction: column;
+  }
+  .interviewer-side,
+  .interviewer-stage {
+    display: contents;
+  }
+  .stage-heading {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    padding-block: 15px 8px;
+    background: var(--surface);
+  }
+  .problem-body {
+    padding-bottom: 21px;
+  }
+  .voice-display {
+    margin-block: 0 10px;
+  }
+  .problem-body:has(.problem-description, details[open]) {
+    scroll-margin-top: 70px;
+  }
+  .response-side {
+    border-top: 1px solid var(--stroke);
+  }
+}
+@media (max-width: 700px) {
+  .follow-progress {
+    display: none;
+  }
+  .role-context strong {
+    font-size: 13px;
+  }
+}
+
+@media (min-width: 901px) and (max-width: 1120px) {
+  .workspace {
+    --gutter: 23px;
+  }
+  .editor-bar label {
+    font-size: 15px;
+  }
+  .editor-bar label svg {
+    display: none;
+  }
+  .key-hint {
+    font-size: 12px;
+  }
+  .audio-actions .btn.play-question {
+    width: 40px;
+  }
+}
+@media (max-width: 900px) {
+  .stage-heading {
+    padding-block: 13px;
+    border-bottom: 1px solid var(--line);
+  }
+  .voice-display {
+    margin-block: 5px 12px;
+  }
+  .problem-body {
+    scroll-margin-top: 74px;
+  }
+  .problem-body .snippet-bar button,
+  .problem-body summary {
+    scroll-margin-block: 80px;
+  }
+  .audio-actions .btn {
+    min-height: 42px;
+  }
+  .audio-actions .btn.toggle-mic,
+  .audio-actions .btn.play-question {
+    min-height: 42px;
+  }
+  .audio-actions .btn.toggle-mic[data-muted='true'] svg {
+    stroke-width: 2.2;
+  }
+}
+@media (max-width: 500px) {
+  .stage-heading {
+    padding-block: 10px;
+  }
+  .interviewer-name {
+    gap: 8px;
+  }
+  .voice-display {
+    height: clamp(64px, 8.5svh, 85px);
+    margin-block: 3px 9px;
+  }
+  .problem-meta {
+    margin-bottom: 9px;
+  }
+  .editor-meta button {
+    padding-inline: 7px;
+  }
+  .editor-meta {
+    padding-block: 3px;
+  }
+  .response-footer #input-help {
+    margin-bottom: 10px;
+  }
+  .writing-area textarea::placeholder {
+    font-size: 15px;
+  }
+}
+@media (max-width: 380px) {
+  .stage-status {
+    font-size: 11px;
+    gap: 4px;
+  }
+  .stage-status svg {
+    display: none;
+  }
+  .stage-heading {
+    padding-inline: 12px;
+  }
+  .interviewer-name strong {
+    font-size: 14px;
+  }
+}
+@media (min-width: 501px) and (max-width: 700px) and (pointer: fine) {
+  .key-hint {
+    display: flex;
+  }
+  .response-footer .response-tools .primary {
+    width: auto;
+  }
+}
+
+.interviewer-badge .mark {
+  transition: color var(--motion-fast);
+}
+.question-track .current {
+  transform-origin: left;
+  animation: question-step var(--motion-enter) var(--ease-enter);
+}
+@keyframes question-step {
+  from {
+    transform: scaleX(0.45);
+    opacity: 0.65;
+  }
+}
+.follow-progress,
+.problem-body:has(.turn-context) .problem-meta,
+.response-review,
+.saved-response .response-tools {
+  animation: arrive var(--motion-ui) var(--ease-enter);
+}
+.saved-head svg {
+  animation: status-in var(--motion-enter) var(--ease-enter);
+}
+.saved-head {
+  transition: color var(--motion-fast);
+}
+.response-side:focus-within .editor-bar {
+  border-color: color-mix(in srgb, var(--accent) 35%, var(--line));
+}
+.editor-bar {
+  transition: border-color var(--motion-ui);
+}

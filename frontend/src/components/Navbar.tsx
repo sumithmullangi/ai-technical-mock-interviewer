@@ -1,5 +1,6 @@
-import { useState, useRef, useEffect } from 'react'
+import { useState, useRef, useEffect, useId } from 'react'
 import { Menu, X, ArrowUpRight, RefreshCw } from 'lucide-react'
+import { motionAllowed } from '../utils/motion'
 import { useAuth } from '../context/useAuth'
 import type { HealthStatus } from '../types'
 import { Brand, Button, ThemeButton } from './UI'
@@ -41,9 +42,26 @@ export function Navbar({
   onOpenHistory,
 }: NavbarProps) {
   const { user, logout } = useAuth()
-  const [open, setOpen] = useState(false)
+  const [phase, setPhase] = useState<'open' | 'closing' | 'closed'>('closed')
+  const open = phase === 'open'
+  const menu = useRef<HTMLDivElement>(null)
+  const menuId = useId()
   const nav = useRef<HTMLElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
+  function setOpen(next: boolean) {
+    if (!next && menu.current?.contains(document.activeElement)) trigger.current?.focus({preventScroll:true})
+    const animate = !next && motionAllowed()
+    setPhase(previous => next ? 'open' : animate && previous === 'open' ? 'closing' : 'closed')
+  }
+  useEffect(() => {
+    if (phase !== 'closing') return
+    let cancelled = false
+    const animations = menu.current?.getAnimations?.() ?? []
+    void Promise.allSettled(animations.map((animation) => animation.finished)).then(() => {
+      if (!cancelled) setPhase('closed')
+    })
+    return () => { cancelled = true }
+  }, [phase])
   useEffect(() => {
     if (!open) return
     function outside(e: Event) {
@@ -71,16 +89,16 @@ export function Navbar({
   const landing = activeTab === 'landing'
   const links: [NavTab, string][] = landing
     ? [
-        ['workflow', 'How it works'],
-        ['challenges', 'Challenges'],
-        ['rubric', 'Scoring'],
-      ]
+      ['workflow', 'How it works'],
+      ['challenges', 'Challenges'],
+      ['rubric', 'Scoring'],
+    ]
     : [
-        ['dashboard', 'Dashboard'],
-        ['console', 'Practice'],
-        ['challenges', 'Challenges'],
-        ['rubric', 'Scoring'],
-      ]
+      ['dashboard', 'Dashboard'],
+      ['console', 'Practice'],
+      ['challenges', 'Challenges'],
+      ['rubric', 'Scoring'],
+    ]
   return (
     <header className="top">
       <nav className="frame split" aria-label="Main" ref={nav}>
@@ -129,23 +147,25 @@ export function Navbar({
             ref={trigger}
             aria-label={open ? 'Close menu' : 'Open menu'}
             aria-expanded={open}
+            aria-controls={open ? menuId : undefined}
             onClick={() => setOpen(!open)}
           >
             {open ? <X /> : user ? user.full_name.slice(0, 1).toUpperCase() : <Menu />}
           </button>
         </div>
-        {open && (
-          <div className="nav-pop panel">
+        {phase !== 'closed' && (
+          <div ref={menu} id={menuId} className="nav-pop panel" inert={!open} data-open={open}>
             {user && <strong>{user.full_name}</strong>}
+            <button aria-current={landing ? 'page' : undefined} onClick={() => go('landing')}>Home</button>
+            <button onClick={() => { setOpen(false); onOpenSetup() }}>New interview</button>
             {links.map(([tab, label]) => (
-              <button key={tab} onClick={() => go(tab)}>
+              <button key={tab} aria-current={activeTab === tab ? 'page' : undefined} onClick={() => go(tab)}>
                 {label}
               </button>
             ))}
             {landing && (
               <>
                 <button onClick={() => go('dashboard')}>Dashboard</button>
-                <button onClick={() => go('console')}>New interview</button>
               </>
             )}
             {user ? (
@@ -158,7 +178,7 @@ export function Navbar({
                 >
                   Interview history
                 </button>
-                <button onClick={() => go('profile')}>Profile</button>
+                <button aria-current={activeTab === 'profile' ? 'page' : undefined} onClick={() => go('profile')}>Profile</button>
                 <button
                   onClick={() => {
                     void logout()
@@ -188,7 +208,7 @@ export function Navbar({
                 </button>
               </>
             )}
-            <button onClick={() => go('settings')}>Settings</button>
+            <button aria-current={activeTab === 'settings' ? 'page' : undefined} onClick={() => go('settings')}>Settings</button>
             <button onClick={onRefreshHealth} className="row">
               <RefreshCw />{' '}
               {health.status === 'ok'

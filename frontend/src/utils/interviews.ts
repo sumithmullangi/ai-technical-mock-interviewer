@@ -44,10 +44,13 @@ export const roles = [
 ]
 export const levels = ['Junior', 'Mid', 'Senior', 'Staff'] as const
 export const languages = ['Python', 'Java', 'SQL'] as const
+// The previous shared key can contain a signed-in user's preferences.
+export const guestPreferencesKey = 'mockinterview_guest_preferences_v1'
+
 export function defaults(user: User | null) {
   let prefs = user?.preferences
   try {
-    prefs ??= JSON.parse(localStorage.getItem('mockinterview_preferences') || '{}')
+    if (!user) prefs = JSON.parse(localStorage.getItem(guestPreferencesKey) || '{}')
   } catch {
     /* Storage is optional. */
   }
@@ -77,13 +80,14 @@ export async function startSession(saved: ConfiguredSession, mode: InterviewConf
   const id = saved.session_id || saved.sessionId
   if (!id) throw new Error('The session was not registered. Try again.')
   const result = await interview<StartedSessionData>('/' + encodeURIComponent(id) + '/start', {})
-  return { ...result, session_id: id, config: saved.config, mode }
+  return { ...result, session_id: id, user_id: saved.user_id, config: saved.config, mode }
 }
 
 export async function loadSession(id: string, signal: AbortSignal): Promise<StartedSessionData> {
   const path = '/' + encodeURIComponent(id)
   const saved = await interview<ConfiguredSession>(path, undefined, signal)
   const details = {
+    user_id: saved.user_id,
     session_id: id,
     config: saved.config,
     started_at: saved.created_at ?? saved.createdAt ?? '',

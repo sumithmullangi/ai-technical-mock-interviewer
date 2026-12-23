@@ -661,7 +661,8 @@ def test_evaluate_answer_by_question_number_resolution():
     )
 
     mock_session = AsyncMock(spec=AsyncSession)
-    # 1. session query
+    # The session query now eager-loads its persisted primary questions.
+    active_session.primary_questions = [primary_question]
     session_res = MagicMock()
     session_res.scalar_one_or_none.return_value = active_session
 
@@ -673,11 +674,7 @@ def test_evaluate_answer_by_question_number_resolution():
     eval_res = MagicMock()
     eval_res.scalar_one_or_none.return_value = None
 
-    # 4. primary question query for context
-    pq_res = MagicMock()
-    pq_res.scalar_one_or_none.return_value = primary_question
-
-    mock_session.execute = AsyncMock(side_effect=[session_res, answer_res, eval_res, pq_res])
+    mock_session.execute = AsyncMock(side_effect=[session_res, answer_res, eval_res])
     mock_session.add = MagicMock()
     mock_session.commit = AsyncMock()
     mock_session.refresh = AsyncMock()

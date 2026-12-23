@@ -33,7 +33,18 @@ export function ChallengesView({
   const [topic, setTopic] = useState('')
   const [level, setLevel] = useState('')
   const [language, setLanguage] = useState('')
-  const [item, select] = useState<ChallengeItem>()
+  const [item, select] = useState<ChallengeItem | undefined>(() => {
+    const id = new URLSearchParams(location.search).get('challenge')
+    return library.find((challenge) => challenge.id === id)
+  })
+  function closeChallenge() {
+    select(undefined)
+    const url = new URL(location.href)
+    if (url.searchParams.has('challenge')) {
+      url.searchParams.delete('challenge')
+      window.history.replaceState(window.history.state, '', url)
+    }
+  }
   const [copy, setCopy] = useState('Copy')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -178,7 +189,7 @@ export function ChallengesView({
         ))}
       </div>
       {item && (
-        <Modal title={item.title} wide busy={busy} onClose={() => select(undefined)}>
+        <Modal title={item.title} wide busy={busy} onClose={closeChallenge}>
           <div className="row">
             {item.keyTopics.map((t) => (
               <span key={t} className="pill">

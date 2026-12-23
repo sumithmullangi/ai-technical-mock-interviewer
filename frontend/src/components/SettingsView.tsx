@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { useAuth } from '../context/useAuth'
-import { defaults, languages, levels, roles } from '../utils/interviews'
+import { defaults, guestPreferencesKey, languages, levels, roles } from '../utils/interviews'
 import type { UserPreferences } from '../types/auth'
 import { Button, Notice, Password } from './UI'
 import type { ThemeMode } from './Navbar'
@@ -43,7 +43,7 @@ export function SettingsView({
       })
     } else {
       try {
-        localStorage.setItem('mockinterview_preferences', JSON.stringify(prefs))
+        localStorage.setItem(guestPreferencesKey, JSON.stringify(prefs))
         setSaved({ ok: true, text: 'Saved in this browser.' })
       } catch {
         setSaved({ ok: false, text: 'Browser storage is unavailable.' })
@@ -74,9 +74,9 @@ export function SettingsView({
     setChanging(false)
   }
   return (
-    <div className="page stack">
-      <h1>Settings</h1>
-      <div className="cols">
+    <div className="page stack settings-page">
+      <header className="account-heading"><p className="eyebrow">YOUR WORKSPACE</p><h1>Settings</h1><p className="muted">Manage your account, appearance and interview defaults.</p></header>
+      <div className="cols settings-grid">
         <form onSubmit={save} className="panel stack">
           <h2>Interview defaults</h2>
           <label className="field">
@@ -141,6 +141,7 @@ export function SettingsView({
           </Button>
         </form>
         <div className="stack">
+          {user && <section className="panel stack settings-account"><div><span className="eyebrow">Account</span><h2>Account details</h2></div><div className="profile-details"><p><span>Name</span><strong>{user.full_name}</strong></p><p><span>Email</span><strong>{user.email}</strong></p></div><p className="muted">Update your name and professional details from Profile.</p></section>}
           <section className="panel stack">
             <h2>Appearance</h2>
             <div className="row">

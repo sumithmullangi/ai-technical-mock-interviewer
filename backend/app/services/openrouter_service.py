@@ -95,39 +95,25 @@ async def _call_openrouter_chat(
         response = await client.post(endpoint, headers=headers, json=payload)
 
         if response.status_code != 200:
-            error_preview = response.text[:200]
-            if settings.OPENROUTER_API_KEY and settings.OPENROUTER_API_KEY in error_preview:
-                error_preview = error_preview.replace(settings.OPENROUTER_API_KEY, "<REDACTED>")
-
             if response.status_code == 429:
                 raise GeminiQuotaExceededError(
-                    f"OpenRouter rate limit or quota exceeded (HTTP 429): {error_preview}",
+                    "OpenRouter rate limit or quota exceeded (HTTP 429)",
                     retry_after=5.0,
                     is_quota_exhausted=True,
                 )
             raise GeminiProviderError(
-                f"OpenRouter API error (HTTP {response.status_code}): {error_preview}"
+                f"OpenRouter API error (HTTP {response.status_code}). Response body <REDACTED>"
             )
 
-        resp_data = response.json()
-        returned_model = resp_data.get("model", settings.OPENROUTER_MODEL)
-        provider_name = resp_data.get("provider")
-        logger.info(
-            "OpenRouter completion received: model='%s', provider='%s', id='%s'",
-            returned_model,
-            provider_name,
-            resp_data.get("id"),
-        )
+        try:
+            resp_data = response.json()
+            content = resp_data["choices"][0]["message"]["content"]
+        except (ValueError, KeyError, IndexError, TypeError) as exc:
+            raise GeminiProviderError("OpenRouter returned an invalid completion response.") from exc
+        if not isinstance(content, str) or not content.strip():
+            raise GeminiProviderError("OpenRouter returned no completion text.")
 
-        choices = resp_data.get("choices", [])
-        if not choices:
-            raise GeminiProviderError("OpenRouter response contained no completion choices.")
-
-        message = choices[0].get("message", {})
-        content = message.get("content", "")
-        if not content:
-            raise GeminiProviderError("OpenRouter choice contained empty message content.")
-
+        logger.info("OpenRouter completion received for model '%s'.", settings.OPENROUTER_MODEL)
         return content
 
     except httpx.RequestError as exc:
@@ -196,7 +182,7 @@ async def generate_openrouter_question(
         validated_question = InterviewQuestionSchema.model_validate(parsed_json)
     except ValidationError as exc:
         raise GeminiValidationError(
-            f"OpenRouter question output failed Pydantic schema validation: {exc}"
+            "OpenRouter question output failed Pydantic schema validation."
         ) from exc
 
     return validated_question
@@ -266,7 +252,7 @@ async def evaluate_openrouter_answer(
         validated_eval = GeminiEvaluationOutput.model_validate(parsed_json)
     except ValidationError as exc:
         raise GeminiValidationError(
-            f"OpenRouter evaluation output failed Pydantic schema validation: {exc}"
+            "OpenRouter evaluation output failed Pydantic schema validation."
         ) from exc
 
     overall_score = calculate_weighted_overall_score(
@@ -337,7 +323,7 @@ async def generate_openrouter_follow_up(
         validated_fu = FollowUpQuestionOutput.model_validate(parsed_json)
     except ValidationError as exc:
         raise GeminiValidationError(
-            f"OpenRouter follow-up output failed Pydantic schema validation: {exc}"
+            "OpenRouter follow-up output failed Pydantic schema validation."
         ) from exc
 
     return validated_fu
@@ -448,7 +434,7 @@ async def generate_openrouter_report_narrative(
         validated_narrative = GeminiReportNarrativeOutput.model_validate(parsed_json)
     except ValidationError as exc:
         raise GeminiValidationError(
-            f"OpenRouter report narrative output failed Pydantic schema validation: {exc}"
+            "OpenRouter report narrative output failed Pydantic schema validation."
         ) from exc
 
     return validated_narrative

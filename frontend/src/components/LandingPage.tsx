@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { motionAllowed } from '../utils/motion'
 import { ArrowRight, ArrowUpRight, AudioLines, ChartNoAxesCombined, SlidersHorizontal } from 'lucide-react'
 import { Button } from './UI'
 import { InterviewDemo } from './InterviewDemo'
@@ -95,14 +96,33 @@ export function LandingPage({
   onHowItWorks?: () => void
   onEnterStudio?: () => void
 }) {
+  const sections = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!motionAllowed() || !sections.current || !('IntersectionObserver' in window)) return
+    // Content stays readable when scripting, motion or observation is unavailable.
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue
+          observer.unobserve(entry.target)
+          entry.target.classList.add('section-in')
+        }
+      },
+      { rootMargin: '0px 0px -24px' },
+    )
+    for (const section of sections.current.children) observer.observe(section)
+    return () => observer.disconnect()
+  }, [])
   return (
     <div className="home">
       <section className="interview-hero" aria-labelledby="landing-title">
         <VoiceLandscape />
         <div className="hero-intro">
           <h1 id="landing-title">
-            Your next technical
-            <br /> interview, <em>rehearsed.</em>
+            <span>Your next technical</span>{' '}
+            <span>
+              interview, <em>rehearsed.</em>
+            </span>
           </h1>
           <p>
             Practice by voice or text with an AI interviewer. Get follow-up questions and detailed feedback.
@@ -110,7 +130,7 @@ export function LandingPage({
         </div>
         <InterviewDemo onStart={onStartPracticing} />
       </section>
-      <div className="landing-wrap">
+      <div className="landing-wrap" ref={sections}>
         <section id="how" className="landing-process" aria-labelledby="process-heading">
           <span className="eyebrow">How it works</span>
           <h2 id="process-heading">From first question to feedback.</h2>

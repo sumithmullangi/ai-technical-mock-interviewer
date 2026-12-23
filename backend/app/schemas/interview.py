@@ -101,10 +101,10 @@ class EvaluationScoresSchema(BaseModel):
 
 class GeminiEvaluationOutput(BaseModel):
     """Raw structured output schema requested from Gemini API."""
-    correctness: float = Field(..., ge=0.0, le=10.0)
-    technical_depth: float = Field(..., ge=0.0, le=10.0)
-    edge_cases: float = Field(..., ge=0.0, le=10.0)
-    communication: float = Field(..., ge=0.0, le=10.0)
+    correctness: float = Field(..., strict=True, ge=0.0, le=10.0)
+    technical_depth: float = Field(..., strict=True, ge=0.0, le=10.0)
+    edge_cases: float = Field(..., strict=True, ge=0.0, le=10.0)
+    communication: float = Field(..., strict=True, ge=0.0, le=10.0)
     feedback: str = Field(..., min_length=5, description="Concise qualitative summary of candidate answer")
     strengths: List[str] = Field(default_factory=list, description="Key technical strengths observed")
     missing_concepts: List[str] = Field(default_factory=list, description="Omitted concepts, trade-offs, or constraints")
@@ -875,4 +875,10 @@ class InterviewConfigResponse(BaseModel):
     created_at: datetime = Field(
         default_factory=lambda: datetime.now(timezone.utc),
         description="Timestamp when configuration was processed",
+    )
+
+
+class InterviewHistoryResponse(InterviewConfigResponse):
+    primary_answer_times: List[datetime] = Field(
+        description="First submission time for each answered primary question, in question order.",
     )

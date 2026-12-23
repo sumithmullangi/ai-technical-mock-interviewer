@@ -8,11 +8,7 @@
   position: sticky;
   top: 22px;
 }
-.setup-grid aside .signal {
-  background: #121212;
-  mask-image: none;
-  border-radius: 16px;
-}
+
 .setup-grid input[type='range'] {
   min-height: 44px;
   width: 100%;
@@ -54,24 +50,10 @@ legend {
   border: 1px solid transparent;
   font-size: 14px;
 }
-.workspace header {
-  padding: 18px 0;
-  border-bottom: 1px solid var(--line);
-}
-.elapsed {
-  font: 14px var(--mono);
-  gap: 8px;
-}
-.studio {
-  max-width: 900px;
-  margin-block: 32px;
-  gap: 20px;
-}
-.studio .meter {
-  height: 4px;
-}
+
+/* Shared question preview on the landing page */
 .prompt {
-  animation: arrive 0.22s;
+  animation: arrive var(--motion-ui) var(--ease-enter);
   padding-block: 22px;
   gap: 18px;
 }
@@ -79,159 +61,214 @@ legend {
   margin: 0;
   width: 24px;
 }
-.prompt h1 {
-  font-size: clamp(21px, 2.2vw, 30px);
-  font-weight: 490;
-  line-height: 1.38;
-  text-wrap: pretty;
-  white-space: pre-wrap;
+
+.setup-page {
+  margin-block: clamp(32px, 4vw, 62px) 80px;
+  gap: 30px;
 }
-.voice-stage {
-  position: relative;
+.setup-page h1 {
+  font-size: clamp(30px, 3vw, 42px);
+  letter-spacing: -0.054em;
+}
+.setup-page .setup-fields {
+  gap: 0;
+  padding: 0;
+  overflow: clip;
+}
+.setup-group {
   display: grid;
-  place-items: center;
-  border-radius: 12px;
-  overflow: hidden;
-  background: #0c0c0f;
-  color: #ffbd5c;
-  font: 12px var(--mono);
+  gap: 17px;
+  min-width: 0;
+  padding: 25px var(--pad);
 }
-.voice-stage .signal {
-  height: 96px;
+.setup-group + .setup-group {
+  border-top: 1px solid var(--line);
 }
-.voice-stage span {
-  padding-bottom: 14px;
+.setup-group legend {
+  width: 100%;
 }
-.answer {
-  padding-block: 22px;
-  gap: 14px;
+fieldset.setup-group {
+  display: block;
+  padding-block-start: 0;
 }
-.answer label {
-  font-size: 16px;
+fieldset.setup-group legend {
+  float: left;
+  padding-top: 25px;
+  margin-bottom: 17px;
+}
+fieldset.setup-group .segments {
+  clear: both;
+}
+fieldset.setup-group .muted {
+  margin-top: 10px;
+}
+.group-title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
   font-weight: 570;
+  letter-spacing: -0.03em;
+  font-size: 19px;
+  color: var(--ink);
 }
-.answer textarea {
-  line-height: 1.65;
-  resize: vertical;
-  min-height: 130px;
-  max-height: 70vh;
+.group-title h2 {
+  font-size: inherit;
 }
-.studio article {
-  border-block-start: 1px solid var(--line);
-  padding-block-start: 15px;
+.group-title span {
+  font: 500 12px var(--mono);
+  color: var(--accent);
+  background: var(--tint);
+  border-radius: 6px;
+  padding: 5px 7px;
+}
+.setup-group .row {
+  gap: 7px;
+}
+.setup-group .field + .tight {
+  margin-top: -10px;
+}
+.setup-group .choice {
+  font-size: 12px;
+  padding: 6px 12px;
+}
+.setup-group .field {
+  align-content: start;
+}
+.setup-group summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--soft);
+  font-size: 14px;
+  min-height: 36px;
+}
+.setup-group summary::after {
+  content: '+';
+  margin-left: auto;
+  font: 20px var(--mono);
+}
+.setup-group details[open] summary::after {
+  content: '−';
+}
+.setup-group details[open] .tight {
+  margin-top: 12px;
+}
+.setup-group summary:hover {
+  color: var(--ink);
+}
+.setup-group .segments button,
+.setup-group .choice {
+  transition:
+    background 0.18s,
+    color 0.18s,
+    border-color 0.18s;
+}
+.setup-group .segments button[aria-pressed='true'] {
+  border-color: color-mix(in srgb, var(--accent) 42%, transparent);
+}
+.session-overview {
+  gap: 18px;
+  overflow: hidden;
+  background: linear-gradient(180deg, var(--tint), transparent 45%), var(--surface);
+}
+.session-overview .signal {
+  width: calc(100% + var(--pad) * 2);
+  margin-inline: calc(var(--pad) * -1);
+  height: clamp(106px, 10vw, 146px);
+}
+.session-overview h2 {
+  font-size: clamp(22px, 2vw, 27px);
+  line-height: 1.22;
+  letter-spacing: -0.042em;
+  text-wrap: pretty;
+}
+.session-overview h2 + p {
+  margin-top: -9px;
+}
+.overview-mode,
+.session-overview dt {
+  color: var(--soft);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+.session-overview .lucide {
+  width: 17px;
+}
+.session-overview dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding-block: 13px;
+  border-top: 1px solid var(--line);
+}
+.session-overview dd {
+  font-weight: 550;
+  font-size: 14px;
+}
+.setup-page .btn.primary {
+  box-shadow:
+    inset 0 1px 0 #ffe1ac,
+    0 4px 18px #f89d2110;
 }
 @media (max-width: 820px) {
+  .setup-page {
+    max-width: 650px;
+  }
   .setup-grid {
     grid-template-columns: minmax(0, 1fr);
   }
   .setup-grid aside {
     position: static;
   }
-  .setup-grid aside .signal {
+  .session-overview .signal {
     display: none;
+  }
+  .setup-group .choice {
+    min-height: 40px;
   }
 }
-@media (max-width: 620px) {
-  .workspace header .brand {
-    font-size: 0;
+@media (max-width: 520px) {
+  .setup-page {
+    margin-block: 22px 48px;
+    gap: 18px;
   }
-  .workspace header .brand .mark {
-    margin: 0;
+  .setup-group {
+    padding-block: 19px;
   }
-  .workspace header .row {
-    gap: 5px;
+  .setup-group .cols {
+    gap: 10px;
   }
-  .workspace header .btn {
-    padding-inline: 9px;
+  .setup-page .setup-group .segments button {
     font-size: 13px;
-  }
-  .elapsed svg {
-    display: none;
-  }
-  .studio .row {
-    gap: 7px;
-  }
-  .studio .btn {
-    font-size: 13px;
-    padding-inline: 10px;
-  }
-  .answer .btn {
-    width: 100%;
+    min-height: 44px;
   }
 }
 
-.studio .prompt {
-  background: linear-gradient(112deg, var(--tint), transparent 38%), var(--surface);
+.setup-page :is(.segments button, .choice) {
+  transition:
+    color var(--motion-fast),
+    background-color var(--motion-fast),
+    border-color var(--motion-ui),
+    scale var(--motion-press);
 }
-.studio .answer:focus-within {
-  border-color: var(--stroke);
+.setup-page :is(.segments button, .choice):enabled:active {
+  scale: 0.98;
 }
-.workspace .prompt .pill,
-.studio .split > span {
-  overflow-wrap: anywhere;
+.setup-page button[aria-pressed='true'] svg,
+.overview-mode svg {
+  animation: switch-icon var(--motion-ui) var(--ease-enter);
 }
-.workspace .btn {
-  flex-shrink: 0;
+.setup-page details[open] > :not(summary) {
+  animation: arrive var(--motion-ui) var(--ease-enter);
 }
-@media (min-width: 800px) and (max-height: 850px) {
-  .workspace header {
-    padding: 10px 0;
-  }
-  .studio {
-    margin-block: 18px;
-    gap: 14px;
-  }
-  .prompt,
-  .answer {
-    gap: 12px;
-    padding: 16px 24px;
-  }
-  .prompt h1 {
-    font-size: 24px;
-  }
-  .voice-stage .signal {
-    height: 64px;
-  }
-  .voice-stage span {
-    padding-bottom: 6px;
-  }
-  .answer textarea {
-    height: 132px;
-  }
+.session-overview .signal {
+  transition: opacity var(--motion-ui);
 }
-@media (max-width: 580px) {
-  .studio {
-    margin-block: 18px;
-    gap: 14px;
-  }
-  .voice-stage .signal {
-    height: 70px;
-  }
-  .studio .btn {
-    min-height: 44px;
-  }
-  .studio .prompt .btn {
-    flex: 1 1 auto;
-  }
-  .answer textarea {
-    height: 145px;
-  }
-  .answer .split .muted {
-    font-size: 12px;
-  }
+.setup-grid:focus-within .session-overview {
+  border-color: color-mix(in srgb, var(--accent) 25%, var(--line));
 }
-@media (max-width: 350px) {
-  .workspace header .row {
-    gap: 3px;
-  }
-  .workspace header .btn {
-    padding-inline: 6px;
-    font-size: 12px;
-  }
-  .workspace header .btn.icon {
-    width: 34px;
-  }
-  .workspace header .elapsed {
-    font-size: 12px;
-  }
+.session-overview {
+  transition: border-color var(--motion-ui);
 }

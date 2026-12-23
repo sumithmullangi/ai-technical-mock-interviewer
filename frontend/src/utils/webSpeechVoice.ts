@@ -45,11 +45,15 @@ export interface BrowserSpeechCapabilities {
  */
 export function checkSpeechCapabilities(): BrowserSpeechCapabilities {
   const hasSynthesis =
-    typeof window !== 'undefined' && 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window
+    typeof window !== 'undefined' &&
+    typeof window.SpeechSynthesisUtterance === 'function' &&
+    typeof window.speechSynthesis?.speak === 'function' &&
+    typeof window.speechSynthesis?.cancel === 'function' &&
+    typeof window.speechSynthesis?.getVoices === 'function'
 
   const win = typeof window !== 'undefined' ? (window as unknown as Record<string, unknown>) : {}
-  const hasStandard = 'SpeechRecognition' in win
-  const hasWebkit = 'webkitSpeechRecognition' in win
+  const hasStandard = typeof win.SpeechRecognition === 'function'
+  const hasWebkit = typeof win.webkitSpeechRecognition === 'function'
   const hasRecognition = hasStandard || hasWebkit
 
   return {
@@ -141,7 +145,7 @@ export class WebSpeechVoiceSession {
       const missing = []
       if (!caps.hasSpeechRecognition) missing.push('Speech Recognition')
       if (!caps.hasSpeechSynthesis) missing.push('Speech Synthesis')
-      const err = `Your browser does not support ${missing.join(' & ')}. Web Speech is natively supported in Google Chrome, Microsoft Edge, and Safari.`
+      const err = `Your browser does not support ${missing.join(' & ')}. You can continue with a typed answer.`
       this.callbacks.onError(err)
       this.callbacks.onStatusChange('error', err)
       return
@@ -180,7 +184,8 @@ export class WebSpeechVoiceSession {
         SpeechRecognition?: new () => SpeechRecognitionInstance
         webkitSpeechRecognition?: new () => SpeechRecognitionInstance
       }
-      const SpeechRecConstructor = win.SpeechRecognition || win.webkitSpeechRecognition
+      const SpeechRecConstructor =
+        caps.recognitionEngine === 'SpeechRecognition' ? win.SpeechRecognition : win.webkitSpeechRecognition
       if (!SpeechRecConstructor) {
         throw new Error('Speech recognition constructor unavailable')
       }
@@ -194,12 +199,8 @@ export class WebSpeechVoiceSession {
 
       if (skipGreeting) {
         this.isSpeaking = false
+        this.recognition.start()
         this.callbacks.onStatusChange('listening', 'Ready for candidate explanation...')
-        try {
-          this.recognition.start()
-        } catch {
-          // ignore already started
-        }
       } else {
         // Start initial interviewer greeting & challenge statement
         this.speakText(
@@ -214,6 +215,23 @@ export class WebSpeechVoiceSession {
       this.callbacks.onError(msg)
       this.callbacks.onStatusChange('error', msg)
     }
+  }
+
+  private scheduleRestart(delay: number): void {
+    if (this.restartTimeout) clearTimeout(this.restartTimeout)
+    this.restartTimeout = setTimeout(() => {
+      this.restartTimeout = null
+      if (!this.isSessionActive || this.isSpeaking || !this.recognition) return
+      try {
+        this.recognition.start()
+      } catch (error) {
+        // Browsers can fire both synthesis-end and recognition-end for one pause.
+        if (error instanceof Error && error.name === 'InvalidStateError') return
+        this.cleanup()
+        this.callbacks.onError('Could not restart the microphone. Retry or continue with text.')
+        this.callbacks.onStatusChange('error', 'Recognition unavailable')
+      }
+    }, delay)
   }
 
   private setupRecognitionListeners(): void {
@@ -266,7 +284,12 @@ export class WebSpeechVoiceSession {
         // Deliberate abort during synthesis or cancel; do not surface error
         return
       }
-      if (event.error === 'not-allowed') {
+      // A terminal error is normally followed by onend. Do not restart the mic
+      // or auto-submit the partial transcript while the candidate recovers.
+      this.isSessionActive = false
+      this.clearPauseTimer()
+      if (this.restartTimeout) clearTimeout(this.restartTimeout)
+      if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
         this.callbacks.onError(
           'Microphone permission was denied. Please allow microphone access in your browser.',
         )
@@ -283,22 +306,15 @@ export class WebSpeechVoiceSession {
         this.callbacks.onStatusChange('error', 'Speech recognition offline')
         return
       }
-      console.warn('SpeechRecognition error:', event.error)
+      this.callbacks.onError('Speech recognition stopped. Retry or continue with text.')
+      this.callbacks.onStatusChange('error', 'Recognition unavailable')
     }
 
     this.recognition.onend = () => {
       // In Chromium, continuous SpeechRecognition can stop after long pauses.
       // Re-start safely if session remains active and interviewer is not speaking.
       if (this.isSessionActive && !this.isSpeaking) {
-        this.restartTimeout = setTimeout(() => {
-          if (this.isSessionActive && !this.isSpeaking && this.recognition) {
-            try {
-              this.recognition.start()
-            } catch {
-              // Ignore already started errors
-            }
-          }
-        }, 200)
+        this.scheduleRestart(200)
       }
     }
   }
@@ -404,15 +420,7 @@ export class WebSpeechVoiceSession {
       if (this.isSessionActive) {
         this.callbacks.onStatusChange('listening', 'Waiting for candidate explanation...')
         // Debounced restart of speech recognition
-        this.restartTimeout = setTimeout(() => {
-          if (this.isSessionActive && !this.isSpeaking && this.recognition) {
-            try {
-              this.recognition.start()
-            } catch {
-              // ignore
-            }
-          }
-        }, 250)
+        this.scheduleRestart(250)
       }
       onEnd?.()
       this.callbacks.onInterviewerSpeechEnd?.()
@@ -422,15 +430,7 @@ export class WebSpeechVoiceSession {
       this.isSpeaking = false
       if (this.isSessionActive) {
         this.callbacks.onStatusChange('listening', 'Ready for candidate explanation...')
-        this.restartTimeout = setTimeout(() => {
-          if (this.isSessionActive && !this.isSpeaking && this.recognition) {
-            try {
-              this.recognition.start()
-            } catch {
-              // ignore
-            }
-          }
-        }, 200)
+        this.scheduleRestart(200)
       }
       onEnd?.()
       this.callbacks.onInterviewerSpeechEnd?.()
@@ -474,15 +474,7 @@ export class WebSpeechVoiceSession {
     this.callbacks.onStatusChange('listening', 'Interviewer interrupted. Listening to candidate...')
 
     // Restart speech recognition immediately
-    this.restartTimeout = setTimeout(() => {
-      if (this.isSessionActive && !this.isSpeaking && this.recognition) {
-        try {
-          this.recognition.start()
-        } catch {
-          // ignore already started
-        }
-      }
-    }, 100)
+    this.scheduleRestart(100)
   }
 
   /**

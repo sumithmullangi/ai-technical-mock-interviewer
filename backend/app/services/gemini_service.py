@@ -487,6 +487,17 @@ def parse_gemini_429_details(response: httpx.Response) -> Tuple[bool, Optional[f
     return is_quota_exhausted, retry_sec, summary_msg
 
 
+def _gemini_text(response: httpx.Response) -> str:
+    """Validate the transport envelope before parsing the structured model output."""
+    try:
+        text = response.json()["candidates"][0]["content"]["parts"][0]["text"]
+    except (ValueError, KeyError, IndexError, TypeError) as exc:
+        raise GeminiProviderError("Gemini returned an invalid completion response.") from exc
+    if not isinstance(text, str) or not text.strip():
+        raise GeminiProviderError("Gemini returned no completion text.")
+    return text
+
+
 async def _post_with_retry(
     client: httpx.AsyncClient,
     endpoint: str,
@@ -506,10 +517,10 @@ async def _post_with_retry(
         if response.status_code == 200:
             return response
         if response.status_code == 429:
-            is_quota_exhausted, retry_sec, clean_msg = parse_gemini_429_details(response)
+            is_quota_exhausted, retry_sec, _ = parse_gemini_429_details(response)
             if is_quota_exhausted or (retry_sec is not None and retry_sec > 10.0):
                 logger.warning(
-                    f"Gemini API quota exhausted ({clean_msg[:120]}). Skipping further retries."
+                    "Gemini API quota exhausted. Skipping further retries."
                 )
                 break
             if attempt < max_retries:
@@ -598,11 +609,6 @@ async def generate_interview_question(
     try:
         response = await _post_with_retry(client, endpoint, headers, payload)
         if response.status_code != 200:
-            # Mask any possible credentials in the response body
-            error_preview = response.text[:200]
-            if settings.GEMINI_API_KEY in error_preview:
-                error_preview = error_preview.replace(settings.GEMINI_API_KEY, "<REDACTED>")
-
             # Check if OpenRouter fallback is configured before failing or falling back to offline
             if settings.OPENROUTER_API_KEY and settings.OPENROUTER_API_KEY.strip():
                 logger.warning(
@@ -622,10 +628,10 @@ async def generate_interview_question(
                     logger.warning(f"OpenRouter fallback question generation also failed ({or_err}).")
 
             if response.status_code == 429:
-                is_quota_exhausted, retry_sec, clean_msg = parse_gemini_429_details(response)
+                is_quota_exhausted, retry_sec, _ = parse_gemini_429_details(response)
                 if allow_offline:
                     logger.warning(
-                        f"Gemini API rate limit or quota exceeded ({clean_msg[:120]}). allow_offline=True: "
+                        "Gemini API rate limit or quota exceeded. allow_offline=True: "
                         "Falling back to deterministic offline question catalog."
                     )
                     return generate_offline_mock_question(
@@ -635,7 +641,7 @@ async def generate_interview_question(
                         question_number=question_number,
                     )
                 raise GeminiQuotaExceededError(
-                    f"Gemini API rate limit exceeded (HTTP 429): {clean_msg}",
+                    "Gemini API rate limit exceeded (HTTP 429)",
                     retry_after=retry_sec,
                     is_quota_exhausted=is_quota_exhausted,
                 )
@@ -651,20 +657,10 @@ async def generate_interview_question(
                     question_number=question_number,
                 )
             raise GeminiProviderError(
-                f"Gemini API error (HTTP {response.status_code}): {error_preview}"
+                f"Gemini API error (HTTP {response.status_code}). Response body <REDACTED>"
             )
 
-        resp_data = response.json()
-        candidates = resp_data.get("candidates", [])
-        if not candidates:
-            raise GeminiProviderError("Gemini response contained no candidates.")
-
-        first_candidate = candidates[0]
-        content_parts = first_candidate.get("content", {}).get("parts", [])
-        if not content_parts or "text" not in content_parts[0]:
-            raise GeminiProviderError("Gemini response candidate contained no text parts.")
-
-        raw_text = content_parts[0]["text"]
+        raw_text = _gemini_text(response)
 
         try:
             parsed_json = json.loads(raw_text)
@@ -677,7 +673,7 @@ async def generate_interview_question(
             validated_question = InterviewQuestionSchema.model_validate(parsed_json)
         except ValidationError as exc:
             raise GeminiValidationError(
-                f"Gemini output failed Pydantic schema validation: {exc}"
+                "Gemini output failed Pydantic schema validation."
             ) from exc
 
         return validated_question
@@ -873,10 +869,6 @@ async def evaluate_candidate_answer(
     try:
         response = await _post_with_retry(client, endpoint, headers, payload)
         if response.status_code != 200:
-            error_preview = response.text[:200]
-            if settings.GEMINI_API_KEY in error_preview:
-                error_preview = error_preview.replace(settings.GEMINI_API_KEY, "<REDACTED>")
-
             # Check if OpenRouter fallback is configured before failing
             if settings.OPENROUTER_API_KEY and settings.OPENROUTER_API_KEY.strip():
                 logger.warning(
@@ -897,27 +889,17 @@ async def evaluate_candidate_answer(
                     logger.warning(f"OpenRouter evaluation fallback also failed ({or_err}).")
 
             if response.status_code == 429:
-                is_quota_exhausted, retry_sec, clean_msg = parse_gemini_429_details(response)
+                is_quota_exhausted, retry_sec, _ = parse_gemini_429_details(response)
                 raise GeminiQuotaExceededError(
-                    f"Gemini API evaluation rate limit exceeded (HTTP 429): {clean_msg}",
+                    "Gemini API evaluation rate limit exceeded (HTTP 429)",
                     retry_after=retry_sec,
                     is_quota_exhausted=is_quota_exhausted,
                 )
             raise GeminiProviderError(
-                f"Gemini API evaluation error (HTTP {response.status_code}): {error_preview}"
+                f"Gemini API evaluation error (HTTP {response.status_code}). Response body <REDACTED>"
             )
 
-        resp_data = response.json()
-        candidates = resp_data.get("candidates", [])
-        if not candidates:
-            raise GeminiProviderError("Gemini response contained no evaluation candidates.")
-
-        first_candidate = candidates[0]
-        content_parts = first_candidate.get("content", {}).get("parts", [])
-        if not content_parts or "text" not in content_parts[0]:
-            raise GeminiProviderError("Gemini evaluation response contained no text parts.")
-
-        raw_text = content_parts[0]["text"]
+        raw_text = _gemini_text(response)
 
         try:
             parsed_json = json.loads(raw_text)
@@ -930,7 +912,7 @@ async def evaluate_candidate_answer(
             validated_eval = GeminiEvaluationOutput.model_validate(parsed_json)
         except ValidationError as exc:
             raise GeminiValidationError(
-                f"Gemini evaluation output failed Pydantic schema validation: {exc}"
+                "Gemini evaluation output failed Pydantic schema validation."
             ) from exc
 
         try:
@@ -1147,10 +1129,6 @@ async def generate_follow_up_question(
     try:
         response = await _post_with_retry(client, endpoint, headers, payload)
         if response.status_code != 200:
-            error_preview = response.text[:200]
-            if settings.GEMINI_API_KEY in error_preview:
-                error_preview = error_preview.replace(settings.GEMINI_API_KEY, "<REDACTED>")
-
             # Check if OpenRouter fallback is configured before failing
             if settings.OPENROUTER_API_KEY and settings.OPENROUTER_API_KEY.strip():
                 logger.warning(
@@ -1174,27 +1152,17 @@ async def generate_follow_up_question(
                     logger.warning(f"OpenRouter follow-up generation fallback also failed ({or_err}).")
 
             if response.status_code == 429:
-                is_quota_exhausted, retry_sec, clean_msg = parse_gemini_429_details(response)
+                is_quota_exhausted, retry_sec, _ = parse_gemini_429_details(response)
                 raise GeminiQuotaExceededError(
-                    f"Gemini API follow-up generation rate limit exceeded (HTTP 429): {clean_msg}",
+                    "Gemini API follow-up generation rate limit exceeded (HTTP 429)",
                     retry_after=retry_sec,
                     is_quota_exhausted=is_quota_exhausted,
                 )
             raise GeminiProviderError(
-                f"Gemini API follow-up generation error (HTTP {response.status_code}): {error_preview}"
+                f"Gemini API follow-up generation error (HTTP {response.status_code}). Response body <REDACTED>"
             )
 
-        resp_data = response.json()
-        candidates = resp_data.get("candidates", [])
-        if not candidates:
-            raise GeminiProviderError("Gemini response contained no follow-up candidates.")
-
-        first_candidate = candidates[0]
-        content_parts = first_candidate.get("content", {}).get("parts", [])
-        if not content_parts or "text" not in content_parts[0]:
-            raise GeminiProviderError("Gemini follow-up response contained no text parts.")
-
-        raw_text = content_parts[0]["text"]
+        raw_text = _gemini_text(response)
 
         try:
             parsed_json = json.loads(raw_text)
@@ -1207,7 +1175,7 @@ async def generate_follow_up_question(
             validated_output = FollowUpQuestionOutput.model_validate(parsed_json)
         except ValidationError as exc:
             raise GeminiValidationError(
-                f"Gemini follow-up output failed Pydantic schema validation: {exc}"
+                "Gemini follow-up output failed Pydantic schema validation."
             ) from exc
 
         return validated_output
@@ -1246,24 +1214,19 @@ def synthesize_deterministic_report_narrative(
     if overall_score is not None:
         score_clause = f"achieving an overall weighted score of {overall_score:.1f}/10 ({performance_rating})"
     elif evaluated_questions == 0:
-        score_clause = "with challenges completed in offline mode (live AI evaluation unrecorded)"
+        score_clause = "with no recorded evaluations. This report was generated in offline mode"
     else:
         score_clause = "with evaluations recorded across completed challenges"
 
     narrative = (
-        f"The candidate completed the technical mock interview for the {diff_val} {role} track in {lang_val}, "
+        f"The candidate finished the technical mock interview for the {diff_val} {role} track in {lang_val}, "
         f"submitting answers for {answered_questions} of {total_questions} challenges across {topics_summary}, {score_clause}. "
     )
     if aggregated_strengths:
         narrative += f"Demonstrated notable competencies in {', '.join(aggregated_strengths[:3])}. "
     if aggregated_missing_concepts:
         narrative += f"Identified areas for technical deepening include {', '.join(aggregated_missing_concepts[:3])}. "
-    narrative += "Following the recommended architectural practices and edge case mitigations will accelerate production readiness."
-
-    recs = aggregated_suggestions if aggregated_suggestions else [
-        f"Deepen knowledge of production {lang_val} concurrency, memory safety, and error handling patterns.",
-        f"Review distributed systems resilience, idempotency, and indexing strategies for {diff_val} {role} positions.",
-    ]
+    recs = aggregated_suggestions
 
     return GeminiReportNarrativeOutput(
         summary_narrative=narrative,
@@ -1377,6 +1340,25 @@ async def generate_report_narrative(
     never fails to deliver verified evidence-based metrics.
     If allow_fallback is False, raises GeminiProviderError or GeminiValidationError.
     """
+    def local_summary() -> GeminiReportNarrativeOutput:
+        return synthesize_deterministic_report_narrative(
+            role=role,
+            difficulty=difficulty,
+            primary_language=primary_language,
+            total_questions=total_questions,
+            answered_questions=answered_questions,
+            evaluated_questions=evaluated_questions,
+            overall_score=overall_score if evaluated_questions else None,
+            performance_rating=performance_rating,
+            topics=topics,
+            aggregated_strengths=aggregated_strengths if evaluated_questions else [],
+            aggregated_missing_concepts=aggregated_missing_concepts if evaluated_questions else [],
+            aggregated_suggestions=aggregated_suggestions if evaluated_questions else [],
+        )
+
+    if evaluated_questions == 0 and allow_fallback:
+        # There is no evaluation evidence to summarize or send to a provider.
+        return local_summary()
     if not settings.GEMINI_API_KEY or not settings.GEMINI_API_KEY.strip():
         if settings.OPENROUTER_API_KEY and settings.OPENROUTER_API_KEY.strip():
             logger.info("GEMINI_API_KEY not configured. Routing report narrative generation to OpenRouter secondary provider.")
@@ -1401,20 +1383,7 @@ async def generate_report_narrative(
             except Exception as or_err:
                 logger.warning(f"OpenRouter report narrative generation failed ({or_err}).")
         if allow_fallback:
-            return synthesize_deterministic_report_narrative(
-                role=role,
-                difficulty=difficulty,
-                primary_language=primary_language,
-                total_questions=total_questions,
-                answered_questions=answered_questions,
-                evaluated_questions=evaluated_questions,
-                overall_score=overall_score,
-                performance_rating=performance_rating,
-                topics=topics,
-                aggregated_strengths=aggregated_strengths,
-                aggregated_missing_concepts=aggregated_missing_concepts,
-                aggregated_suggestions=aggregated_suggestions,
-            )
+            return local_summary()
         raise GeminiProviderError("Gemini API key is not configured for report narrative generation.")
 
     endpoint = f"{GEMINI_BASE_URL}/{settings.GEMINI_MODEL}:generateContent"
@@ -1445,10 +1414,6 @@ async def generate_report_narrative(
     try:
         response = await _post_with_retry(client, endpoint, headers, payload)
         if response.status_code != 200:
-            error_preview = response.text[:200]
-            if settings.GEMINI_API_KEY in error_preview:
-                error_preview = error_preview.replace(settings.GEMINI_API_KEY, "<REDACTED>")
-
             # Check if OpenRouter fallback is configured before falling back to deterministic template
             if settings.OPENROUTER_API_KEY and settings.OPENROUTER_API_KEY.strip():
                 logger.warning(
@@ -1478,88 +1443,27 @@ async def generate_report_narrative(
                 logger.warning(
                     f"Gemini report narrative generation returned HTTP {response.status_code}. Using deterministic synthesis."
                 )
-                return synthesize_deterministic_report_narrative(
-                    role=role,
-                    difficulty=difficulty,
-                    primary_language=primary_language,
-                    total_questions=total_questions,
-                    answered_questions=answered_questions,
-                    evaluated_questions=evaluated_questions,
-                    overall_score=overall_score,
-                    performance_rating=performance_rating,
-                    topics=topics,
-                    aggregated_strengths=aggregated_strengths,
-                    aggregated_missing_concepts=aggregated_missing_concepts,
-                    aggregated_suggestions=aggregated_suggestions,
-                )
+                return local_summary()
             if response.status_code == 429:
-                is_quota_exhausted, retry_sec, clean_msg = parse_gemini_429_details(response)
+                is_quota_exhausted, retry_sec, _ = parse_gemini_429_details(response)
                 raise GeminiQuotaExceededError(
-                    f"Gemini API report narrative rate limit exceeded (HTTP 429): {clean_msg}",
+                    "Gemini API report narrative rate limit exceeded (HTTP 429)",
                     retry_after=retry_sec,
                     is_quota_exhausted=is_quota_exhausted,
                 )
-            raise GeminiProviderError(f"Gemini API report narrative error (HTTP {response.status_code}): {error_preview}")
+            raise GeminiProviderError(f"Gemini API report narrative error (HTTP {response.status_code}). Response body <REDACTED>")
 
-        resp_data = response.json()
-        candidates = resp_data.get("candidates", [])
-        if not candidates:
+        try:
+            raw_text = _gemini_text(response)
+        except GeminiProviderError:
             if allow_fallback:
-                return synthesize_deterministic_report_narrative(
-                    role=role,
-                    difficulty=difficulty,
-                    primary_language=primary_language,
-                    total_questions=total_questions,
-                    answered_questions=answered_questions,
-                    evaluated_questions=evaluated_questions,
-                    overall_score=overall_score,
-                    performance_rating=performance_rating,
-                    topics=topics,
-                    aggregated_strengths=aggregated_strengths,
-                    aggregated_missing_concepts=aggregated_missing_concepts,
-                    aggregated_suggestions=aggregated_suggestions,
-                )
-            raise GeminiProviderError("Gemini report narrative response contained no candidates.")
-
-        first_candidate = candidates[0]
-        content_parts = first_candidate.get("content", {}).get("parts", [])
-        if not content_parts or "text" not in content_parts[0]:
-            if allow_fallback:
-                return synthesize_deterministic_report_narrative(
-                    role=role,
-                    difficulty=difficulty,
-                    primary_language=primary_language,
-                    total_questions=total_questions,
-                    answered_questions=answered_questions,
-                    evaluated_questions=evaluated_questions,
-                    overall_score=overall_score,
-                    performance_rating=performance_rating,
-                    topics=topics,
-                    aggregated_strengths=aggregated_strengths,
-                    aggregated_missing_concepts=aggregated_missing_concepts,
-                    aggregated_suggestions=aggregated_suggestions,
-                )
-            raise GeminiProviderError("Gemini report narrative response contained no text parts.")
-
-        raw_text = content_parts[0]["text"]
+                return local_summary()
+            raise
         try:
             parsed_json = json.loads(raw_text)
         except json.JSONDecodeError as exc:
             if allow_fallback:
-                return synthesize_deterministic_report_narrative(
-                    role=role,
-                    difficulty=difficulty,
-                    primary_language=primary_language,
-                    total_questions=total_questions,
-                    answered_questions=answered_questions,
-                    evaluated_questions=evaluated_questions,
-                    overall_score=overall_score,
-                    performance_rating=performance_rating,
-                    topics=topics,
-                    aggregated_strengths=aggregated_strengths,
-                    aggregated_missing_concepts=aggregated_missing_concepts,
-                    aggregated_suggestions=aggregated_suggestions,
-                )
+                return local_summary()
             raise GeminiValidationError(f"Gemini narrative output could not be parsed as valid JSON: {exc}") from exc
 
         try:
@@ -1574,38 +1478,12 @@ async def generate_report_narrative(
             return validated_output
         except ValidationError as exc:
             if allow_fallback:
-                return synthesize_deterministic_report_narrative(
-                    role=role,
-                    difficulty=difficulty,
-                    primary_language=primary_language,
-                    total_questions=total_questions,
-                    answered_questions=answered_questions,
-                    evaluated_questions=evaluated_questions,
-                    overall_score=overall_score,
-                    performance_rating=performance_rating,
-                    topics=topics,
-                    aggregated_strengths=aggregated_strengths,
-                    aggregated_missing_concepts=aggregated_missing_concepts,
-                    aggregated_suggestions=aggregated_suggestions,
-                )
-            raise GeminiValidationError(f"Gemini narrative output failed Pydantic schema validation: {exc}") from exc
+                return local_summary()
+            raise GeminiValidationError("Gemini narrative output failed Pydantic schema validation.") from exc
 
     except httpx.RequestError as exc:
         if allow_fallback:
-            return synthesize_deterministic_report_narrative(
-                role=role,
-                difficulty=difficulty,
-                primary_language=primary_language,
-                total_questions=total_questions,
-                answered_questions=answered_questions,
-                evaluated_questions=evaluated_questions,
-                overall_score=overall_score,
-                performance_rating=performance_rating,
-                topics=topics,
-                aggregated_strengths=aggregated_strengths,
-                aggregated_missing_concepts=aggregated_missing_concepts,
-                aggregated_suggestions=aggregated_suggestions,
-            )
+            return local_summary()
         raise GeminiProviderError(f"Network connectivity error while calling Gemini API: {type(exc).__name__}") from exc
     finally:
         if should_close_client:
