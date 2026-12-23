@@ -67,19 +67,51 @@ export function defaults(user: User | null) {
   return { config, autoplay: prefs?.auto_play_voice !== false }
 }
 
-export function configure({ role, difficulty, primaryLanguage, questionCount }: InterviewConfig) {
-  return interview<ConfiguredSession>('/config', {
+export function coaching(config: InterviewConfig) {
+  return { adaptive: config.adaptive === true, personalize: config.personalize === true }
+}
+
+// Only the two opt-in flags are kept in this tab. Reopening elsewhere defaults to off.
+function coachingKey(id: string, owner?: string | null) {
+  return 'interview-coaching:' + (owner || 'guest') + ':' + id
+}
+
+function readCoaching(id: string, saved: ConfiguredSession) {
+  try {
+    const json = sessionStorage.getItem(coachingKey(id, saved.user_id))
+    return json ? coaching(JSON.parse(json)) : {}
+  } catch {
+    return {}
+  }
+}
+
+export async function configure(config: InterviewConfig) {
+  const { role, difficulty, primaryLanguage, questionCount } = config
+  const saved = await interview<ConfiguredSession>('/config', {
     role: role.trim(),
     difficulty,
     primaryLanguage,
     questionCount,
   })
+  const flags = coaching(config)
+  const id = saved.session_id || saved.sessionId
+  if (id && (flags.adaptive || flags.personalize)) {
+    try {
+      sessionStorage.setItem(coachingKey(id, saved.user_id), JSON.stringify(flags))
+    } catch {
+      // The session can still start with the in-memory settings.
+    }
+  }
+  return { ...saved, config: { ...saved.config, ...flags } }
 }
 
 export async function startSession(saved: ConfiguredSession, mode: InterviewConfig['mode']) {
   const id = saved.session_id || saved.sessionId
   if (!id) throw new Error('The session was not registered. Try again.')
-  const result = await interview<StartedSessionData>('/' + encodeURIComponent(id) + '/start', {})
+  const result = await interview<StartedSessionData>(
+    '/' + encodeURIComponent(id) + '/start',
+    coaching(saved.config),
+  )
   return { ...result, session_id: id, user_id: saved.user_id, config: saved.config, mode }
 }
 
@@ -89,7 +121,7 @@ export async function loadSession(id: string, signal: AbortSignal): Promise<Star
   const details = {
     user_id: saved.user_id,
     session_id: id,
-    config: saved.config,
+    config: { ...saved.config, ...readCoaching(id, saved) },
     started_at: saved.created_at ?? saved.createdAt ?? '',
     message: saved.message,
   }

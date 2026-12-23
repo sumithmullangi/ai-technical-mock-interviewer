@@ -121,6 +121,7 @@ function Workspace(props: Props) {
             <strong title={config.role}>{config.role}</strong>
             <span>
               {config.difficulty} · {config.primaryLanguage}
+              {config.adaptive && ' · Adaptive'}
             </span>
           </div>
           <div className="session-status">

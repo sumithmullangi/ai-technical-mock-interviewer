@@ -99,8 +99,16 @@ class EvaluationScoresSchema(BaseModel):
     )
 
 
+class TurnOptions(BaseModel):
+    """Optional per-request coaching preferences. These cannot set scores, level or progress."""
+    adaptive: bool = False
+    personalize: bool = False
+
+
 class GeminiEvaluationOutput(BaseModel):
     """Raw structured output schema requested from Gemini API."""
+    evidence: Optional[str] = Field(default=None, max_length=200)
+    misconception: Optional[str] = Field(default=None, max_length=80)
     correctness: float = Field(..., strict=True, ge=0.0, le=10.0)
     technical_depth: float = Field(..., strict=True, ge=0.0, le=10.0)
     edge_cases: float = Field(..., strict=True, ge=0.0, le=10.0)
@@ -175,6 +183,8 @@ class AnswerEvaluationResponse(BaseModel):
         default="evaluated",
         description="Evaluation status confirmation",
     )
+    evidence: Optional[str] = None
+    follow_up_recommended: bool = False
     evaluation_id: str = Field(
         ...,
         description="Unique identifier for the persisted evaluation (eval-xxxx)",
@@ -313,6 +323,7 @@ class FollowUpQuestionResponse(BaseModel):
 
 class FollowUpAnswerRequest(BaseModel):
     """Request payload for answering a follow-up question."""
+    adaptive: bool = False
     answer_text: str = Field(
         ...,
         min_length=1,
@@ -329,6 +340,7 @@ class FollowUpAnswerRequest(BaseModel):
 
 class FollowUpAnswerResponse(BaseModel):
     """Schema returned upon submitting an answer to a follow-up question."""
+    follow_up_recommended: bool = False
     status: str = Field(
         default="answered",
         description="Submission confirmation",
@@ -585,6 +597,7 @@ class QuestionReportItem(BaseModel):
     edge_cases_score: Optional[float] = Field(default=None, description="Edge cases score (0-10)")
     communication_score: Optional[float] = Field(default=None, description="Communication score (0-10)")
     overall_score: Optional[float] = Field(default=None, description="Weighted overall score for this question (0-10)")
+    evidence: Optional[str] = None
     feedback: Optional[str] = Field(default=None, description="Evaluation feedback")
     strengths: List[str] = Field(default_factory=list, description="Candidate strengths for this question")
     missing_concepts: List[str] = Field(default_factory=list, description="Missing concepts for this question")

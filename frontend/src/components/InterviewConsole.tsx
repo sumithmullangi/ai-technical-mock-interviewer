@@ -230,6 +230,44 @@ export function InterviewConsole({
               </p>
             )}
           </fieldset>
+          <fieldset className="tight setup-group">
+            <legend>
+              <span className="group-title">
+                <span>04</span>Interview coaching
+              </span>
+            </legend>
+            <label className="coaching-choice">
+              <input
+                type="checkbox"
+                checked={!!config.adaptive}
+                onChange={(e) => update({ adaptive: e.target.checked })}
+              />
+              <span>
+                <strong>Adapt question depth</strong>
+                <span className="muted">
+                  Use scored answers to clarify gaps or explore tougher trade-offs at the same level.
+                  A second follow-up can add one AI request per question.
+                </span>
+              </span>
+            </label>
+            {user && (
+              <label className="coaching-choice">
+                <input
+                  type="checkbox"
+                  checked={!!config.personalize}
+                  onChange={(e) => update({ personalize: e.target.checked })}
+                />
+                <span>
+                  <strong>Use past results</strong>
+                  <span className="muted">
+                    Prioritize recurring topics from your last eight completed interviews for this
+                    role and language. Only topic categories go to the interviewer.
+                  </span>
+                </span>
+              </label>
+            )}
+            <p className="muted">These optional settings apply to this interview in this browser tab.</p>
+          </fieldset>
         </section>
         <aside className="panel stack session-overview">
           <div className="split">

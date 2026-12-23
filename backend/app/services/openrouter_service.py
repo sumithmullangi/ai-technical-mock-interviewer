@@ -19,6 +19,9 @@ import httpx
 from pydantic import ValidationError
 
 from app.core.config import settings
+from app.services.interview_intelligence import (
+    EVALUATION_GUIDANCE, PROBE_GUIDANCE, QuestionPlan, ground_evaluation, question_guidance, probe_history,
+)
 from app.schemas.interview import (
     CodingLanguage,
     FollowUpQuestionOutput,
@@ -136,6 +139,7 @@ async def generate_openrouter_question(
     question_number: int = 1,
     previous_topics: Optional[List[str]] = None,
     client: Optional[httpx.AsyncClient] = None,
+    plan: Optional[QuestionPlan] = None,
 ) -> InterviewQuestionSchema:
     """Generates an interview question via OpenRouter fallback with schema validation."""
     diff_val = difficulty.value if hasattr(difficulty, "value") else str(difficulty)
@@ -164,7 +168,7 @@ async def generate_openrouter_question(
 
     raw_content = await _call_openrouter_chat(
         system_prompt=system_prompt,
-        user_prompt=user_prompt,
+        user_prompt=user_prompt + question_guidance(role, difficulty, plan),
         temperature=0.3,
         client=client,
         enforce_json=True,
@@ -217,7 +221,7 @@ async def evaluate_openrouter_answer(
         "- communication (0.0 - 10.0): Clarity, structured reasoning, professional technical communication.\n\n"
         "Output MUST be a single, valid JSON object with the exact keys:\n"
         '"correctness" (float 0-10), "technical_depth" (float 0-10), "edge_cases" (float 0-10), "communication" (float 0-10), '
-        '"feedback" (concise string), "strengths" (array of strings), "missing_concepts" (array of strings), "suggestions" (array of strings).'
+        '"evidence" (string), "misconception" (string), "feedback" (concise string), "strengths" (array of strings), "missing_concepts" (array of strings), "suggestions" (array of strings).'
     )
 
     user_prompt = (
@@ -233,7 +237,7 @@ async def evaluate_openrouter_answer(
     )
 
     raw_content = await _call_openrouter_chat(
-        system_prompt=system_prompt,
+        system_prompt=system_prompt + EVALUATION_GUIDANCE,
         user_prompt=user_prompt,
         temperature=0.2,
         client=client,
@@ -249,7 +253,7 @@ async def evaluate_openrouter_answer(
         ) from exc
 
     try:
-        validated_eval = GeminiEvaluationOutput.model_validate(parsed_json)
+        validated_eval = ground_evaluation(answer_text, GeminiEvaluationOutput.model_validate(parsed_json))
     except ValidationError as exc:
         raise GeminiValidationError(
             "OpenRouter evaluation output failed Pydantic schema validation."
@@ -280,6 +284,7 @@ async def generate_openrouter_follow_up(
     evaluation_feedback: Optional[str] = None,
     missing_concepts: Optional[List[str]] = None,
     client: Optional[httpx.AsyncClient] = None,
+    previous_prompts: Optional[List[str]] = None,
 ) -> FollowUpQuestionOutput:
     """Generates an adaptive follow-up inquiry via OpenRouter."""
     diff_val = difficulty.value if hasattr(difficulty, "value") else str(difficulty)
@@ -304,8 +309,8 @@ async def generate_openrouter_follow_up(
     )
 
     raw_content = await _call_openrouter_chat(
-        system_prompt=system_prompt,
-        user_prompt=user_prompt,
+        system_prompt=system_prompt + PROBE_GUIDANCE,
+        user_prompt=user_prompt + probe_history(previous_prompts),
         temperature=0.3,
         client=client,
         enforce_json=True,

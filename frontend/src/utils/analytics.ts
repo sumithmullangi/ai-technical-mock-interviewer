@@ -14,6 +14,8 @@ export function summarize(history: Entry[]) {
 }
 
 export function needsFollowUp(evaluation: AnswerEvaluationData, current: number, total: number) {
+  if (evaluation.follow_up_recommended !== undefined)
+    return current < total && evaluation.follow_up_recommended
   const { scores } = evaluation
   return (
     current < total &&

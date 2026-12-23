@@ -45,6 +45,13 @@ export function InterviewSetupModal({
           {config.difficulty} · {config.primaryLanguage} · {config.questionCount} questions ·{' '}
           {config.mode === 'voice' ? 'Voice' : 'Text'}
         </p>
+        {(config.adaptive || config.personalize) && (
+          <p className="muted">
+            {[config.adaptive && 'Adaptive depth', config.personalize && 'Past results enabled']
+              .filter(Boolean)
+              .join(' · ')}
+          </p>
+        )}
       </div>
       <p>
         {config.mode === 'voice'

@@ -37,6 +37,8 @@ export interface InterviewConfig {
   difficulty: 'Junior' | 'Mid' | 'Senior' | 'Staff'
   primaryLanguage: 'Python' | 'Java' | 'SQL'
   questionCount: number
+  adaptive?: boolean
+  personalize?: boolean
   mode?: InterviewMode
 }
 
@@ -123,6 +125,8 @@ export interface EvaluationScores {
 }
 
 export interface AnswerEvaluationData {
+  follow_up_recommended?: boolean
+  evidence?: string | null
   status: string
   evaluation_id: string
   evaluationId?: string
@@ -199,6 +203,7 @@ export interface ProgressionState {
 }
 
 export interface QuestionReportItemData {
+  evidence?: string | null
   question_number: number
   questionNumber?: number
   title?: string

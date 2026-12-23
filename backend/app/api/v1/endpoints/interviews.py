@@ -40,6 +40,7 @@ from app.schemas.interview import (
     SessionAdvanceResponse,
     SessionStartResponse,
     SessionStatus,
+    TurnOptions,
     calculate_weighted_overall_score,
 )
 from app.schemas.voice import (
@@ -67,6 +68,11 @@ from app.services.gemini_service import (
     generate_interview_question,
     generate_offline_mock_question,
     generate_report_narrative,
+    synthesize_deterministic_report_narrative,
+)
+from app.services.interview_intelligence import (
+    QuestionPlan, distinct_question, feedback_with_evidence, ground_evaluation, is_repeat,
+    plan_question, practice_task, probe_again, ranked_gaps, recent_history, report_feedback,
 )
 
 logger = logging.getLogger(__name__)
@@ -295,6 +301,7 @@ async def get_interview_session(
 )
 async def start_interview_session(
     session_id: str,
+    options: Optional[TurnOptions] = None,
     db: AsyncSession = Depends(get_db),
     current_user: Optional[UserModel] = Depends(get_optional_current_user),
 ) -> SessionStartResponse:
@@ -331,6 +338,12 @@ async def start_interview_session(
             ),
         )
 
+    options = options or TurnOptions()
+    history = await recent_history(
+        db, session_record, current_user.id if current_user else None, options.personalize,
+    )
+    plan = QuestionPlan(history=history)
+
     # Generate Question 1 via Gemini service (or deterministic offline mock if quota exceeded / unconfigured / unavailable)
     try:
         first_question = await generate_interview_question(
@@ -338,6 +351,7 @@ async def start_interview_session(
             difficulty=SeniorityLevel(session_record.difficulty),
             primary_language=CodingLanguage(session_record.primary_language),
             question_number=1,
+            plan=plan,
             allow_offline=True,
         )
     except GeminiQuotaExceededError as exc:
@@ -363,6 +377,10 @@ async def start_interview_session(
             detail=f"Unexpected error during question generation: {type(exc).__name__}",
         ) from exc
 
+    first_question = distinct_question(
+        first_question, [], session_record.role, SeniorityLevel(session_record.difficulty),
+        CodingLanguage(session_record.primary_language), 1, plan,
+    )
     # Model output describes the problem. Session state determines its position and level.
     first_question = first_question.model_copy(update={
         "question_number": 1,
@@ -700,6 +718,12 @@ async def evaluate_persisted_answer(
             detail=f"Unexpected error during AI answer evaluation: {type(exc).__name__}",
         ) from exc
 
+    eval_output = ground_evaluation(answer_record.answer_text, eval_output)
+    recommend_probe = answer_record.question_number < session_record.question_count and (
+        bool(eval_output.missing_concepts) or eval_output.correctness < 7
+        or eval_output.technical_depth < 7 or eval_output.edge_cases < 7
+    )
+
     # 6. Transactionally persist evaluation
     eval_id = f"eval-{uuid.uuid4().hex[:12]}"
     eval_record = AnswerEvaluationModel(
@@ -711,7 +735,7 @@ async def evaluate_persisted_answer(
         edge_cases_score=eval_output.edge_cases,
         communication_score=eval_output.communication,
         overall_score=overall_score,
-        feedback=eval_output.feedback,
+        feedback=feedback_with_evidence(eval_output),
         strengths=eval_output.strengths,
         missing_concepts=eval_output.missing_concepts,
         suggestions=eval_output.suggestions,
@@ -741,7 +765,9 @@ async def evaluate_persisted_answer(
             communication=eval_record.communication_score,
         ),
         overall_score=eval_record.overall_score,
-        feedback=eval_record.feedback,
+        feedback=eval_output.feedback,
+        evidence=eval_output.evidence or None,
+        follow_up_recommended=recommend_probe,
         strengths=eval_record.strengths,
         missing_concepts=eval_record.missing_concepts,
         suggestions=eval_record.suggestions,
@@ -785,7 +811,9 @@ async def request_follow_up_question(
     target_q_num = question_number or (request.primary_question_number if request else 1) or 1
 
     # 1. Fetch session with FOR UPDATE to serialize concurrent follow-up requests
-    session_stmt = _turn_query(session_id)
+    session_stmt = _turn_query(session_id).options(
+        selectinload(InterviewSessionModel.follow_ups),
+    )
     session_result = await db.execute(session_stmt)
     session_record = session_result.scalar_one_or_none()
     if session_record is None:
@@ -873,6 +901,7 @@ async def request_follow_up_question(
         next_follow_up_number = 2
         candidate_text_context = (
             f"Primary Answer: {primary_answer.answer_text}\n\n"
+            f"Follow-up #1 Question: {first_fu.question_text}\n"
             f"Follow-up #1 Answer: {first_fu.candidate_answer}"
         )
     else:
@@ -885,6 +914,11 @@ async def request_follow_up_question(
         or f"Technical problem for {session_record.role} in {session_record.primary_language}."
     )
 
+    previous_prompts = [
+        q.question_text for q in session_record.primary_questions if q.question_number < target_q_num
+    ] + [
+        f.question_text for f in session_record.follow_ups if f.primary_question_number < target_q_num
+    ]
     # 4. Generate follow-up via Gemini
     try:
         fu_output = await generate_follow_up_question(
@@ -896,6 +930,7 @@ async def request_follow_up_question(
             follow_up_number=next_follow_up_number,
             candidate_answer_text=candidate_text_context,
             evaluation_feedback=eval_feedback,
+            previous_prompts=previous_prompts,
             missing_concepts=missing_concepts,
         )
     except GeminiQuotaExceededError as exc:
@@ -934,6 +969,13 @@ async def request_follow_up_question(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Unexpected error during follow-up generation: {type(exc).__name__}",
         ) from exc
+
+    asked = [*previous_prompts, primary_q_text, *(f.question_text for f in existing_follow_ups)]
+    if is_repeat(fu_output.question_text, asked):
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="The provider repeated an earlier question. Your answer is saved.",
+        )
 
     # 5. Persist follow-up record
     fu_id = f"fq-{uuid.uuid4().hex[:12]}"
@@ -1021,6 +1063,21 @@ async def submit_follow_up_answer(
         )
 
     _require_current_question(session_record, fu_record.primary_question_number)
+    recommend_probe = False
+    if request.adaptive and fu_record.follow_up_number == 1:
+        result = await db.execute(
+            select(CandidateAnswerModel.answer_text)
+            .where(
+                CandidateAnswerModel.session_id == session_id,
+                CandidateAnswerModel.question_number == fu_record.primary_question_number,
+            )
+            .order_by(CandidateAnswerModel.submitted_at.desc()).limit(1)
+        )
+        primary = result.scalar_one_or_none()
+        recommend_probe = bool(primary) and probe_again(
+            request.answer_text, primary, request.adaptive, fu_record.primary_question_number,
+            fu_record.follow_up_number, session_record.question_count,
+        )
     fu_record.candidate_answer = request.answer_text
     fu_record.answered_at = datetime.now(timezone.utc)
 
@@ -1035,6 +1092,7 @@ async def submit_follow_up_answer(
         ) from exc
 
     return FollowUpAnswerResponse(
+        follow_up_recommended=recommend_probe,
         status="answered",
         id=fu_record.id,
         session_id=fu_record.session_id,
@@ -1111,6 +1169,7 @@ async def list_follow_up_questions(
 )
 async def advance_interview_question(
     session_id: str,
+    options: Optional[TurnOptions] = None,
     db: AsyncSession = Depends(get_db),
     current_user: Optional[UserModel] = Depends(get_optional_current_user),
 ) -> SessionAdvanceResponse:
@@ -1129,6 +1188,10 @@ async def advance_interview_question(
     session_stmt = (
         select(InterviewSessionModel)
         .where(InterviewSessionModel.id == session_id)
+        .options(
+            selectinload(InterviewSessionModel.answers).selectinload(CandidateAnswerModel.evaluation),
+            selectinload(InterviewSessionModel.follow_ups),
+        )
         .with_for_update()
     )
     session_result = await db.execute(session_stmt)
@@ -1236,6 +1299,11 @@ async def advance_interview_question(
     # 6. Generate next primary question (current_q_num + 1)
     next_q_num = current_q_num + 1
     previous_topics = [pq.topic for pq in existing_pqs]
+    options = options or TurnOptions()
+    history = await recent_history(
+        db, session_record, current_user.id if current_user else None, options.personalize,
+    )
+    plan = plan_question(existing_pqs, session_record.answers, session_record.follow_ups, options, history)
 
     try:
         next_question = await generate_interview_question(
@@ -1244,6 +1312,7 @@ async def advance_interview_question(
             primary_language=CodingLanguage(session_record.primary_language),
             question_number=next_q_num,
             previous_topics=previous_topics,
+            plan=plan,
             allow_offline=True,
         )
     except GeminiQuotaExceededError as exc:
@@ -1277,6 +1346,10 @@ async def advance_interview_question(
         ) from exc
 
     # Model output describes the problem. Session state determines its position and level.
+    next_question = distinct_question(
+        next_question, existing_pqs, session_record.role, SeniorityLevel(session_record.difficulty),
+        CodingLanguage(session_record.primary_language), next_q_num, plan, session_record.follow_ups,
+    )
     next_question = next_question.model_copy(update={
         "question_number": next_q_num,
         "difficulty": SeniorityLevel(session_record.difficulty),
@@ -1729,6 +1802,7 @@ async def get_or_generate_interview_report(
     for pq in q_items:
         ans = answers_by_q.get(pq.question_number)
         ev = evals_by_answer_id.get(ans.id) if ans else None
+        feedback, evidence = report_feedback(ans.answer_text, ev.feedback) if ev else (None, None)
         fu_list = [
             {
                 "id": fu.id,
@@ -1759,7 +1833,8 @@ async def get_or_generate_interview_report(
                 edge_cases_score=ev.edge_cases_score if ev else None,
                 communication_score=ev.communication_score if ev else None,
                 overall_score=ev.overall_score if ev else None,
-                feedback=ev.feedback if ev else None,
+                feedback=feedback,
+                evidence=evidence,
                 strengths=ev.strengths or [] if ev else [],
                 missing_concepts=ev.missing_concepts or [] if ev else [],
                 suggestions=ev.suggestions or [] if ev else [],
@@ -1769,15 +1844,12 @@ async def get_or_generate_interview_report(
 
     # 6. Aggregate unique strengths, missing concepts, and recommendations
     agg_strengths: List[str] = []
-    agg_gaps: List[str] = []
+    agg_gaps = ranked_gaps(evaluated_items)
     agg_suggestions: List[str] = []
     for ev in evaluated_items:
         for s in (ev.strengths or []):
             if s and s not in agg_strengths:
                 agg_strengths.append(s)
-        for m in (ev.missing_concepts or []):
-            if m and m not in agg_gaps:
-                agg_gaps.append(m)
         for sg in (ev.suggestions or []):
             if sg and sg not in agg_suggestions:
                 agg_suggestions.append(sg)
@@ -1825,6 +1897,10 @@ async def get_or_generate_interview_report(
             aggregated_suggestions=agg_suggestions,
         )
 
+    # Observations come only from the recorded evaluations. Suggestions remain separate.
+    drills = [practice_task(gap.removeprefix("Misconception about ")) for gap in agg_gaps[:2]]
+    recommendations = list(dict.fromkeys([*drills, *agg_suggestions, *narrative_out.study_recommendations]))
+
     # 8. Persist report record in interview_reports
     now = datetime.now(timezone.utc)
     pq_dicts = [q.model_dump(mode="json") for q in per_question_results]
@@ -1841,9 +1917,9 @@ async def get_or_generate_interview_report(
         report_record.evaluated_questions = evaluated_q
         report_record.performance_rating = performance_rating
         report_record.summary_narrative = narrative_out.summary_narrative
-        report_record.strengths = narrative_out.strengths or agg_strengths
-        report_record.improvement_areas = narrative_out.improvement_areas or agg_gaps
-        report_record.study_recommendations = narrative_out.study_recommendations or agg_suggestions
+        report_record.strengths = agg_strengths
+        report_record.improvement_areas = agg_gaps
+        report_record.study_recommendations = recommendations
         report_record.per_question_results = pq_dicts
         report_record.updated_at = now
     else:
@@ -1860,9 +1936,9 @@ async def get_or_generate_interview_report(
             evaluated_questions=evaluated_q,
             performance_rating=performance_rating,
             summary_narrative=narrative_out.summary_narrative,
-            strengths=narrative_out.strengths or agg_strengths,
-            improvement_areas=narrative_out.improvement_areas or agg_gaps,
-            study_recommendations=narrative_out.study_recommendations or agg_suggestions,
+            strengths=agg_strengths,
+            improvement_areas=agg_gaps,
+            study_recommendations=recommendations,
             per_question_results=pq_dicts,
             created_at=now,
             updated_at=now,

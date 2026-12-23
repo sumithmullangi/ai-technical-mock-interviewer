@@ -93,6 +93,12 @@ function Evaluation({ q }: { q: ReviewQuestion }) {
           </div>
         ))}
       </dl>
+      {q.excerpt && (
+        <div className="tight">
+          <span className="eyebrow">From your answer</span>
+          <blockquote className="ar-prose">“{q.excerpt}”</blockquote>
+        </div>
+      )}
       {q.feedback && <p className="ar-prose">{q.feedback}</p>}
       <Notes title="Strengths" items={q.strengths} />
       <Notes title="Areas to improve" items={q.weaknesses} />

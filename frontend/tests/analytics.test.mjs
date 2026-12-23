@@ -218,3 +218,29 @@ test('Practice priorities count distinct evaluated questions only and library ma
   assert.equal(challengeMatch(data, [{ keyTopics: ['Clock Skewing'] }]), undefined)
   assert.equal(challengeMatch(assessment({}), library), undefined)
 })
+
+test('Use backend probing decisions while preserving legacy and last-question behavior', () => {
+  assert.equal(needsFollowUp({ follow_up_recommended: true }, 1, 3), true)
+  assert.equal(needsFollowUp({ follow_up_recommended: true }, 3, 3), false)
+  assert.equal(needsFollowUp({ follow_up_recommended: false, missing_concepts: ['locks'] }, 1, 3), false)
+})
+
+test('Show only exact excerpts from evaluated answers and rank recurring gaps once per question', () => {
+  const answer = {
+    answer_text: 'Use a unique request key.',
+    is_evaluated: true,
+    evidence: 'unique request key',
+    missing_concepts: ['Retries', 'Safe writes', 'safe writes'],
+  }
+  const data = assessment({
+    evaluated_questions: 2,
+    per_question_results: [
+      { ...answer, question_number: 1 },
+      { ...answer, question_number: 2, evidence: 'fabricated', missing_concepts: ['safe  writes'] },
+      { ...answer, question_number: 3, is_evaluated: false },
+    ],
+  })
+  assert.deepEqual(data.questions.map((q) => q.excerpt), ['unique request key', null, null])
+  assert.deepEqual(data.gaps[0].numbers, [1, 2])
+  assert.equal(data.gaps.length, 2)
+})

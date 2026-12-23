@@ -7,7 +7,7 @@ import type {
   SessionAdvanceResponse,
   StartedSessionData,
 } from '../types'
-import { interview, problem } from './interviews'
+import { coaching, interview, problem } from './interviews'
 import { needsFollowUp } from './analytics'
 
 // Only the follow-up request generates a new prompt. Advancing can load a saved question.
@@ -24,6 +24,7 @@ export interface Turn {
 export function useInterview(session: StartedSessionData) {
   const path = '/' + encodeURIComponent(session.session_id)
   const total = session.config!.questionCount
+  const options = coaching(session.config!)
   const [question, setQuestion] = useState<InterviewQuestion>(
     (session.current_question ?? session.currentQuestion)!,
   )
@@ -77,7 +78,7 @@ export function useInterview(session: StartedSessionData) {
     setBusy(early || n === total ? 'Finalizing interview…' : 'Preparing next question…')
     const result = await interview<SessionAdvanceResponse>(
       path + (early ? '/complete' : '/advance'),
-      {},
+      early ? {} : options,
       signal,
     )
     if (result.status === 'completed' || result.is_completed || result.isCompleted) {
@@ -93,15 +94,32 @@ export function useInterview(session: StartedSessionData) {
     setNotice('')
     window.scrollTo(0, 0)
   }
+  async function askFollowUp(signal: AbortSignal) {
+    setBusy(followUpPending)
+    try {
+      const extra = await interview<FollowUpQuestionData>(
+        path + '/questions/' + n + '/follow-up',
+        { primary_question_number: n },
+        signal,
+      )
+      setFollow(extra)
+      setSaved(false)
+    } catch {
+      if (!signal.aborted)
+        setNotice(
+          'Your answer is saved. A follow-up could not be confirmed. If continuing fails, reload the saved session.',
+        )
+    }
+  }
   function submit(input: string, autoContinue = false) {
     const answer = input.trim()
     if (!answer || saved) return
     return run('Saving answer…', async (signal) => {
       setNotice('')
       if (follow) {
-        await interview(
+        const response = await interview<{ follow_up_recommended?: boolean }>(
           path + '/follow-ups/' + encodeURIComponent(follow.id) + '/answer',
-          { answer_text: answer },
+          { answer_text: answer, adaptive: options.adaptive },
           signal,
         )
         setTurns((prev) => [
@@ -110,6 +128,10 @@ export function useInterview(session: StartedSessionData) {
         ])
         setSaved(true)
         setDraft('')
+        if (response.follow_up_recommended && options.adaptive && n < total) {
+          await askFollowUp(signal)
+          return
+        }
       } else {
         const response = await interview<AnswerSubmitResponse>(
           path + '/answers',
@@ -140,21 +162,7 @@ export function useInterview(session: StartedSessionData) {
         setTurns((prev) => [...prev, { question: n, prompt, answer, feedback: evaluation?.feedback }])
         if (!evaluation) return
         if (needsFollowUp(evaluation, n, total)) {
-          setBusy(followUpPending)
-          try {
-            const extra = await interview<FollowUpQuestionData>(
-              path + '/questions/' + n + '/follow-up',
-              { primary_question_number: n },
-              signal,
-            )
-            setFollow(extra)
-            setSaved(false)
-          } catch {
-            if (!signal.aborted)
-              setNotice(
-                'Your answer is saved. A follow-up could not be confirmed. If continuing fails, reload the saved session.',
-              )
-          }
+          await askFollowUp(signal)
           return
         }
       }

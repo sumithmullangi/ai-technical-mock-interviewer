@@ -272,3 +272,27 @@ fieldset.setup-group .muted {
 .session-overview {
   transition: border-color var(--motion-ui);
 }
+
+.setup-group .coaching-choice {
+  clear: both;
+  display: flex;
+  min-width: 0;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 8px 0;
+  cursor: pointer;
+}
+.coaching-choice input {
+  flex: none;
+  margin-top: 4px;
+  accent-color: var(--accent);
+}
+.coaching-choice > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.coaching-choice .muted {
+  display: block;
+  margin-top: 4px;
+  line-height: 1.5;
+}

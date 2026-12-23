@@ -33,7 +33,7 @@ function Evidence({ data, index }: { data: Assessment; index: number }) {
   const example = scored
     .filter((q) => q.answer?.trim())
     .sort((a, b) => a.values[index]! - b.values[index]!)[0]
-  const excerpt = example?.answer?.trim()
+  const excerpt = example?.excerpt ?? example?.answer?.trim()
   return (
     <article className="ar-evidence">
       <span className="eyebrow">
@@ -181,7 +181,12 @@ export function Findings({ data }: { data: Assessment }) {
                 <h4>Missed concepts</h4>
                 {data.gaps.map((g) => (
                   <div key={g.topic}>
-                    <span>{g.topic}</span>
+                    <span>
+                      {g.topic}
+                      {g.numbers.length > 1 && (
+                        <small className="muted"> · Across {g.numbers.length} questions</small>
+                      )}
+                    </span>
                     <span>
                       {g.numbers.map((n) => (
                         <QuestionLink key={n} number={n} />

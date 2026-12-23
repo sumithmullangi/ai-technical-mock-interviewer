@@ -51,6 +51,7 @@ function reviewQuestion(q: QuestionReportItemData, hasEvaluations: boolean) {
     evaluated,
     score: evaluated ? score : null,
     values: values.map((v) => (evaluated ? v : null)),
+    excerpt: evaluated && q.evidence && answer?.includes(q.evidence) ? q.evidence : null,
     feedback: evaluated ? q.feedback : null,
     strengths: evaluated ? lines(q.strengths) : [],
     weaknesses: evaluated ? lines(q.weaknesses) : [],
@@ -65,7 +66,7 @@ function missedConcepts(questions: ReviewQuestion[]) {
   const index = new Map<string, { topic: string; numbers: number[] }>()
   for (const question of questions) {
     for (const topic of question.missing) {
-      const key = topic.toLowerCase()
+      const key = topic.trim().toLowerCase().replace(/\s+/g, ' ')
       const group = index.get(key) ?? { topic, numbers: [] }
       if (!group.numbers.includes(question.number)) group.numbers.push(question.number)
       index.set(key, group)

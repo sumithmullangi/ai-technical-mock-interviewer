@@ -7,6 +7,10 @@ import httpx
 from pydantic import ValidationError
 
 from app.core.config import settings
+from app.services.interview_intelligence import (
+    EVALUATION_GUIDANCE, PROBE_GUIDANCE, QuestionPlan, ground_evaluation, question_guidance, probe_history,
+    key, local_case, role_family,
+)
 from app.schemas.interview import (
     CodingLanguage,
     FollowUpQuestionOutput,
@@ -96,6 +100,7 @@ def _build_generation_payload(
     primary_language: CodingLanguage,
     question_number: int,
     previous_topics: Optional[List[str]] = None,
+    plan: Optional[QuestionPlan] = None,
 ) -> Dict[str, Any]:
     diff_val = difficulty.value if hasattr(difficulty, "value") else str(difficulty)
     return {
@@ -106,7 +111,7 @@ def _build_generation_payload(
                     {
                         "text": _build_user_prompt(
                             role, difficulty, primary_language, question_number, previous_topics
-                        )
+                        ) + question_guidance(role, difficulty, plan)
                     }
                 ],
             }
@@ -547,6 +552,7 @@ async def generate_interview_question(
     client: Optional[httpx.AsyncClient] = None,
     previous_topics: Optional[List[str]] = None,
     allow_offline: bool = True,
+    plan: Optional[QuestionPlan] = None,
 ) -> InterviewQuestionSchema:
     """Generates an interview question using Google Gemini with structured Pydantic validation.
 
@@ -559,6 +565,21 @@ async def generate_interview_question(
       safely falls back to the deterministic offline mock question catalog.
     - If allow_offline is False, raises GeminiQuotaExceededError or GeminiProviderError.
     """
+    def offline() -> InterviewQuestionSchema:
+        # Retain the original language-specific starter catalog for standard turns.
+        if plan and (
+            difficulty == SeniorityLevel.JUNIOR or role_family(role) == "Frontend"
+            or (role_family(role) == "Data" and primary_language != CodingLanguage.SQL)
+            or plan.depth != "standard" or plan.history.priorities or plan.history.practiced
+        ):
+            return local_case(
+                role, difficulty, primary_language, question_number, plan,
+                {key(topic) for topic in previous_topics or []}, [],
+            )
+        return generate_offline_mock_question(
+            role=role, difficulty=difficulty, primary_language=primary_language, question_number=question_number,
+        )
+
     # 1. Offline Mode or OpenRouter fallback when no Gemini API key is provided
     if not settings.GEMINI_API_KEY or not settings.GEMINI_API_KEY.strip():
         if settings.OPENROUTER_API_KEY and settings.OPENROUTER_API_KEY.strip():
@@ -571,6 +592,7 @@ async def generate_interview_question(
                     primary_language=primary_language,
                     question_number=question_number,
                     previous_topics=previous_topics,
+                    plan=plan,
                     client=client,
                 )
             except Exception as or_err:
@@ -580,12 +602,7 @@ async def generate_interview_question(
                 "Gemini API key is not configured. Please set GEMINI_API_KEY in the environment or .env file to enable question generation."
             )
         logger.info("GEMINI_API_KEY not configured. Using deterministic offline question generator.")
-        return generate_offline_mock_question(
-            role=role,
-            difficulty=difficulty,
-            primary_language=primary_language,
-            question_number=question_number,
-        )
+        return offline()
 
     # 2. Live Gemini Request with Structured Output
     endpoint = f"{GEMINI_BASE_URL}/{settings.GEMINI_MODEL}:generateContent"
@@ -599,6 +616,7 @@ async def generate_interview_question(
         primary_language=primary_language,
         question_number=question_number,
         previous_topics=previous_topics,
+        plan=plan,
     )
 
     should_close_client = False
@@ -622,6 +640,7 @@ async def generate_interview_question(
                         primary_language=primary_language,
                         question_number=question_number,
                         previous_topics=previous_topics,
+                        plan=plan,
                         client=client,
                     )
                 except Exception as or_err:
@@ -634,12 +653,7 @@ async def generate_interview_question(
                         "Gemini API rate limit or quota exceeded. allow_offline=True: "
                         "Falling back to deterministic offline question catalog."
                     )
-                    return generate_offline_mock_question(
-                        role=role,
-                        difficulty=difficulty,
-                        primary_language=primary_language,
-                        question_number=question_number,
-                    )
+                    return offline()
                 raise GeminiQuotaExceededError(
                     "Gemini API rate limit exceeded (HTTP 429)",
                     retry_after=retry_sec,
@@ -650,12 +664,7 @@ async def generate_interview_question(
                     f"Gemini API transient upstream failure (HTTP {response.status_code}). allow_offline=True: "
                     "Falling back to deterministic offline question catalog."
                 )
-                return generate_offline_mock_question(
-                    role=role,
-                    difficulty=difficulty,
-                    primary_language=primary_language,
-                    question_number=question_number,
-                )
+                return offline()
             raise GeminiProviderError(
                 f"Gemini API error (HTTP {response.status_code}). Response body <REDACTED>"
             )
@@ -684,12 +693,7 @@ async def generate_interview_question(
                 f"Network connectivity error calling Gemini API ({type(exc).__name__}). allow_offline=True: "
                 "Falling back to deterministic offline question catalog."
             )
-            return generate_offline_mock_question(
-                role=role,
-                difficulty=difficulty,
-                primary_language=primary_language,
-                question_number=question_number,
-            )
+            return offline()
         raise GeminiProviderError(
             f"Network connectivity error while calling Gemini API: {type(exc).__name__}"
         ) from exc
@@ -774,7 +778,7 @@ def _build_evaluation_payload(
             }
         ],
         "system_instruction": {
-            "parts": [{"text": _build_evaluation_system_instruction()}]
+            "parts": [{"text": _build_evaluation_system_instruction() + EVALUATION_GUIDANCE}]
         },
         "generationConfig": {
             "response_mime_type": "application/json",
@@ -787,6 +791,8 @@ def _build_evaluation_payload(
                     "edge_cases": {"type": "NUMBER"},
                     "communication": {"type": "NUMBER"},
                     "feedback": {"type": "STRING"},
+                    "evidence": {"type": "STRING"},
+                    "misconception": {"type": "STRING"},
                     "strengths": {
                         "type": "ARRAY",
                         "items": {"type": "STRING"},
@@ -806,6 +812,8 @@ def _build_evaluation_payload(
                     "edge_cases",
                     "communication",
                     "feedback",
+                    "evidence",
+                    "misconception",
                     "strengths",
                     "missing_concepts",
                     "suggestions",
@@ -909,7 +917,7 @@ async def evaluate_candidate_answer(
             ) from exc
 
         try:
-            validated_eval = GeminiEvaluationOutput.model_validate(parsed_json)
+            validated_eval = ground_evaluation(answer_text, GeminiEvaluationOutput.model_validate(parsed_json))
         except ValidationError as exc:
             raise GeminiValidationError(
                 "Gemini evaluation output failed Pydantic schema validation."
@@ -1017,6 +1025,7 @@ def _build_followup_payload(
     candidate_answer_text: str,
     evaluation_feedback: Optional[str] = None,
     missing_concepts: Optional[List[str]] = None,
+    previous_prompts: Optional[List[str]] = None,
 ) -> Dict[str, Any]:
     return {
         "contents": [
@@ -1034,13 +1043,13 @@ def _build_followup_payload(
                             candidate_answer_text=candidate_answer_text,
                             evaluation_feedback=evaluation_feedback,
                             missing_concepts=missing_concepts,
-                        )
+                        ) + probe_history(previous_prompts)
                     }
                 ],
             }
         ],
         "system_instruction": {
-            "parts": [{"text": _build_followup_system_instruction()}]
+            "parts": [{"text": _build_followup_system_instruction() + PROBE_GUIDANCE}]
         },
         "generationConfig": {
             "response_mime_type": "application/json",
@@ -1076,6 +1085,7 @@ async def generate_follow_up_question(
     evaluation_feedback: Optional[str] = None,
     missing_concepts: Optional[List[str]] = None,
     client: Optional[httpx.AsyncClient] = None,
+    previous_prompts: Optional[List[str]] = None,
 ) -> FollowUpQuestionOutput:
     """Generates an adaptive follow-up question using Gemini API with structured output validation.
 
@@ -1098,6 +1108,7 @@ async def generate_follow_up_question(
                 candidate_answer_text=candidate_answer_text,
                 evaluation_feedback=evaluation_feedback,
                 missing_concepts=missing_concepts,
+                previous_prompts=previous_prompts,
                 client=client,
             )
         raise GeminiProviderError(
@@ -1119,6 +1130,7 @@ async def generate_follow_up_question(
         candidate_answer_text=candidate_answer_text,
         evaluation_feedback=evaluation_feedback,
         missing_concepts=missing_concepts,
+        previous_prompts=previous_prompts,
     )
 
     should_close_client = False
@@ -1146,6 +1158,7 @@ async def generate_follow_up_question(
                         candidate_answer_text=candidate_answer_text,
                         evaluation_feedback=evaluation_feedback,
                         missing_concepts=missing_concepts,
+                        previous_prompts=previous_prompts,
                         client=client,
                     )
                 except Exception as or_err:
